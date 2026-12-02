@@ -1,0 +1,11 @@
+# Build output (test packages go to testing/arm64 or testing/amd64)
+publish/
+*.deb
+bin/
+obj/
+# ...but the package's launcher script is source, not build output
+!packaging/mscc-avalonia/usr/bin/
+!packaging/mscc-avalonia/usr/share/mscc-avalonia/bin/
+!packaging/mscc-avalonia/usr/share/mscc-avalonia/bin/mscc-avalonia-remote-audio.sh
+# Actual Installer payload (stage-avalonia-installer.ps1)
+installer-stage/
