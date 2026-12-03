@@ -4,10 +4,17 @@ Currently shipped in this folder:
 
 | Package | Version |
 |---------|---------|
-| `mscc` (servers, PortAudio, MSCC Init, Volume, firmware, flash tools) | 1.0.102 |
-| `mscc-avalonia` (client) | 1.7.08 |
+| `mscc` (servers, PortAudio, MSCC Init, Volume, firmware, flash tools) | 1.0.115 |
+| `mscc-avalonia` (client) | 1.8.0-2 |
 
-The 1.0.112 and 1.8.0-1 files named in the history below are not in this folder.
+The program version of the client is still 1.8.0. Older package files named in the history below are not in this folder.
+
+## R12-02-0 — mscc 1.0.115 / mscc-avalonia 1.8.0-2 — 2026-12-02
+
+### Changed
+- Servers package mscc 1.0.115: ms-sdr 3.216, recv 3.158, trans 3.164.
+- Client package mscc-avalonia 1.8.0-2. The program version of the client is still 1.8.0.
+- Built and installed on stew-HP. Official files: `mscc_1.0.115_amd64.deb` and `mscc-avalonia_1.8.0-2_amd64.deb`.
 | `mscc-ui` | retired — replaced by `mscc-avalonia` |
 | `mscc-firmware` | retired — inside `mscc` since 1.0.79 |
 | `mscc-init-gui` | retired — inside `mscc` since 1.0.79 |

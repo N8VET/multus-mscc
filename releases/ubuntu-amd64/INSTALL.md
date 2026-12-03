@@ -14,15 +14,17 @@ Log out and back in.
 
 ## 2. Packages (this folder)
 
+Prefer these two lines. `install-mscc.sh` is stale: it only installs the servers `.deb`, and it still talks about a separate `mscc-portaudio` package. That package is now inside `mscc`.
+
 ```bash
 cd /path/to/this/folder
-sudo apt install -y ./mscc_1.0.102_amd64.deb
-sudo apt install -y ./mscc-avalonia_1.7.08_amd64.deb
+sudo apt install -y ./mscc_1.0.115_amd64.deb
+sudo apt install -y ./mscc-avalonia_1.8.0-2_amd64.deb
 ```
 
-`mscc_1.0.102_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
+`mscc_1.0.115_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
 
-`mscc-avalonia_1.7.08_amd64.deb` is the client.
+`mscc-avalonia_1.8.0-2_amd64.deb` is the client. The program version stays 1.8.0.
 
 If the old client is still installed:
 

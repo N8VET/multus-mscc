@@ -1,4 +1,8 @@
 #!/bin/bash
+# STALE for kit R12-02-0. This script only installs the servers .deb and still
+# talks about a separate mscc-portaudio package, which is now inside mscc.
+# INSTALL.md is the install path for this kit. Prefer the two apt install lines there.
+#
 # Install an mscc_*_amd64.deb on Ubuntu Desktop without the scary apt notice:
 #   Notice: Download is performed unsandboxed as root as file '.../mscc_....deb'
 #           couldn't be accessed by user '_apt'

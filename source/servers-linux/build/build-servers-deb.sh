@@ -75,7 +75,7 @@ cp -a "$BOOTLOADER_SRC" "$WORK/src/psoc-bootloader"
 make -C "$WORK/src/psoc-bootloader" clean > /dev/null 2>&1 || true
 make -C "$WORK/src/psoc-bootloader" > "$WORK/psoc-bootloader.log" 2>&1 \
   || { tail -30 "$WORK/psoc-bootloader.log" >&2; exit 1; }
-install -m 755 "$WORK/src/psoc-bootloader/bootloader" "$BIN/psoc-bootloader"
+install -m 755 "$WORK/src/psoc-bootloader/psoc-bootloader" "$BIN/psoc-bootloader"
 for f in mscc.sh mscc-status-report; do
   tr -d '\r' < "$SERVERS/helpers/$f" > "$BIN/$f"
   chmod 755 "$BIN/$f"
