@@ -4,7 +4,7 @@
 > - **Do not pull, merge, rebase, or push.** Commit only. Stew pushes.
 > - No GitHub release. No installers.
 > - **Do not start or run** the server programs, Avalonia, WPF, or Connect. Shack is the radio PC.
-> - **Do not flash the meter.** Stew flashes it from the meter's web page after this command.
+> - **Do not compile or flash.** Source changes only. Stew builds and loads it from the Arduino IDE.
 > - **Do not edit the HF source** in `swr-meter/HF/HF_SWR_R4_3/`. It is Ron's R4.3 as Stew copied it. Read it only.
 > - Do not touch Ron's repo `w4mmp-ron/mscc-station`.
 > - Mask every real IP except 192.168.x.x in anything you write.
@@ -43,26 +43,20 @@ The LF build gains the tune API, the Wi-Fi join retry, PEAK/AVG, the 100 ms faul
    - `KS9A.h` splash
    Also confirm that Ron's HF-only changes (the 345/390 W thresholds and the HF 30 W table fix) stay inside the HF branches. If anything LF-specific is missing or wrong, stop and report it; do not fix it.
 
-4. **Compile HF first to confirm the board settings.** Use the Arduino IDE's bundled CLI: `C:\Users\n8vet\AppData\Local\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe`, with the esp32 core 3.3.11 already installed. Find the board and options (FQBN, partition scheme) Stew uses for the E32R35T meter. Compile `swr-meter/HF/HF_SWR_R4_3/` into a temp folder outside the repo. The output `.bin` should come out about the size of `releases/swr-meter-hf/HF_SWR_R4_3.ino.bin` (1,509,600 bytes). If the size is far off, the settings are wrong: stop and report the FQBN you tried. Do not replace the HF bin.
+4. **No compile, no bin.** Do not run arduino-cli and do not add or change any `.bin`. Stew builds and loads the LF meter from the Arduino IDE himself, because the board setup is tricky.
 
-5. **Compile LF.** With the same FQBN and options, compile `swr-meter/LF/LF_SWR_R4_3/` into a temp folder outside the repo. Copy the app `.bin` to `releases/swr-meter-lf/LF_SWR_R4_3.ino.bin`. Then:
-   - delete `swr-meter/LF/LF_SWR_R4_1/` and `releases/swr-meter-lf/LF_SWR_R4_1.ino.bin` (git history keeps them; this matches what Stew did for HF)
-   - update `releases/swr-meter-lf/README.md` to say R4.3
-   - commit as `LF meter R4.3 (Ron's R4.3 with LF toggle) replaces R4.1`
-   Commit no build folders or temp files; only the one LF `.bin` in `releases/swr-meter-lf/`.
+5. **Retire LF R4.1 source.** Delete `swr-meter/LF/LF_SWR_R4_1/` (git history keeps it; this matches what Stew did for HF). Leave `releases/swr-meter-lf/LF_SWR_R4_1.ino.bin` and its README alone until Stew adds the new bin. Commit as `LF meter R4.3 source (Ron's R4.3 with LF toggle) replaces R4.1`.
 
 6. **Report.** Write `.mscc-coord/cmd-130-report.md` with:
    - both commit hashes
-   - the FQBN and options used, the HF test size and the LF bin size
    - the step 3 line numbers
-   - any warnings from the compile
    - the flash checklist below, copied in
 
    Commit the report as `cmd-130: report`. Reply in chat with only the commit hash and report path.
 
 ## Flash checklist for Stew (after the command)
 
-- [ ] Flash `releases/swr-meter-lf/LF_SWR_R4_3.ino.bin` from the LF meter's web page firmware upload.
+- [ ] Open `swr-meter/LF/LF_SWR_R4_3/LF_SWR_R4_3.ino` in the Arduino IDE and upload it to the LF meter.
 - [ ] The display and web page title read LONGWAVE SWR METER.
 - [ ] The meter rejoins Wi-Fi on its own after a power cycle.
 - [ ] `http://lf-swr-meter.local` opens the web page.
