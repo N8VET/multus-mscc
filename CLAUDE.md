@@ -44,7 +44,7 @@ Operators start at `README.md`. The long map is `.mscc-coord/MSCC-WHERE-THINGS-L
 
 Do not bump a version unless the order says so. Today, read from the tree:
 
-- Windows ms-sdr `VERSION_MINOR` **219** in `source/servers-windows/ms-sdr-MKII/source/version.h`
+- Windows ms-sdr `VERSION_MINOR` **220** in `source/servers-windows/ms-sdr-MKII/source/version.h`
 - Ubuntu ms-sdr **216** in `source/servers-linux/ms-sdr/source/version.h`
 - Pi ms-sdr **227** in `source/servers-rpi/ms-sdr-linux/source/version.h`
 - Avalonia app **1.8.0**

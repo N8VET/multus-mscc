@@ -4,7 +4,7 @@ Map of Stew's repo `https://github.com/N8VET/multus-mscc.git`. Owner: Stew (N8VE
 
 Working rules: repo-root `CLAUDE.md` and `AGENTS.md` (if they differ, `CLAUDE.md` wins). Operator folder map: repo-root `README.md`. Old root docs are in `archive/docs/`. This page was rewritten by `.mscc-coord/reorg-06-docs.md`.
 
-Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.219**, Ubuntu ms-sdr **3.216**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
+Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.216**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
 
 ## Avalonia client
 
@@ -26,7 +26,7 @@ A Windows Avalonia brief ends with publish, then deploy, then Stew compiles `Ava
 | | |
 |---|---|
 | Source | `source/servers-windows/ms-sdr-MKII/`, `SDRcore-recv/`, `SDRcore-trans/`, plus `mscc-init/`, `mscc-remote-audio/`, `init-files/` |
-| Build | Visual Studio, configuration **MFC**, platform **Win32**. ms-sdr `VERSION_MINOR` is 219. |
+| Build | Visual Studio, configuration **MFC**, platform **Win32**. ms-sdr `VERSION_MINOR` is 220. |
 | Drop | `source/servers-windows/output/`. Git-ignored. This is the official Windows server drop. Avalonia deploy reads it. |
 | Not the drop | In-tree `Release/bin/` copies under the server trees are leftovers. They are ignored. |
 
@@ -130,10 +130,10 @@ Do not start these in a docs order. Each line has a priority.
 
 | Item | Priority |
 |---|---|
-| Port the Pi 3.227 two-meter SWR work and `TO_GUI=1` into the Windows and Ubuntu servers (Ron flagged this urgent) | Later, but first among later items |
+| Port the Pi 3.227 two-meter SWR work and `TO_GUI=1` into the Windows and Ubuntu servers (Ron flagged this urgent) | Windows done (cmd-131). Ubuntu is cmd-132. |
 | A utilities / offline kit (includes the VC++ redistributables) | Later |
-| Catch the LF SWR meter up to HF R4.2 | Later |
-| Strip the Avalonia SWR settings | Later |
+| Catch the LF SWR meter up to HF R4.2 | Done (cmd-130, cmd-131) |
+| Strip the Avalonia SWR settings | Done (cmd-130, cmd-131) |
 | Ubuntu ms-sdr 3.216 vs Pi 3.227 drift | Later |
 | The Pi `mscc-portaudio` packager path | Later |
 | Ubuntu `build-deb` still copying `mscc-init-gui` and `mscc-volume` from `source/servers-rpi/` | Later |
