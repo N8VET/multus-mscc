@@ -36,9 +36,30 @@ else
     PC_SRC="$PA_ROOT/lib/pkgconfig/portaudio-2.0.pc"
     SRC_NOTE="$PA_ROOT (prefix layout)"
   else
-    echo "ERROR: no libportaudio.so.2 under $PA_ROOT/build or $PA_ROOT/lib" >&2
-    echo "  Build PortAudio on the Pi first, then copy AArch64 .so into the tree." >&2
-    exit 1
+    # No prebuilt library under $PA_ROOT. Build the repo's PortAudio
+    # tree (source/servers-linux/portaudio) into a temp DESTDIR.
+    # Nothing is installed on the system.
+    REPO="$(cd "$TREE/../.." && pwd)"
+    PA_SRC="$REPO/source/servers-linux/portaudio"
+    [[ -f "$PA_SRC/configure" ]] || { echo "ERROR: missing $PA_SRC/configure" >&2; exit 1; }
+    PA_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/mscc-portaudio-src-XXXXXX")"
+    (
+      cd "$PA_BUILD"
+      bash "$PA_SRC/configure" \
+        --prefix=/usr/local \
+        --with-alsa \
+        --with-pulseaudio \
+        --without-jack \
+        --enable-shared \
+        --disable-static
+      mkdir -p qa examples bin lib test
+      make -j"$(nproc)" lib/libportaudio.la
+      make DESTDIR="$PA_BUILD/destdir" install
+    )
+    LIB_SRC="$PA_BUILD/destdir/usr/local/lib"
+    INC_SRC="$PA_BUILD/destdir/usr/local/include"
+    PC_SRC="$PA_BUILD/destdir/usr/local/lib/pkgconfig/portaudio-2.0.pc"
+    SRC_NOTE="$PA_SRC (built into $PA_BUILD/destdir, not installed)"
   fi
 fi
 

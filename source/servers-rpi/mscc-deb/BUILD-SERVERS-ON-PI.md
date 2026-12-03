@@ -1,5 +1,7 @@
 # Build MSCC servers on the Raspberry Pi
 
+This file is historical. The current Pi build steps are in `.mscc-coord/pi-r12-02-0-debs.md` (PortAudio payload from `source/servers-linux/portaudio`, binaries built into a scratch `BINDIR`, restore `mscc-binaries/` after packaging).
+
 **Working repo (all changes):** `mscc-station`  
 Windows path example: `C:\Users\n8vet\OneDrive\Documents\GitHub\mscc-station`
 

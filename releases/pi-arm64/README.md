@@ -1,5 +1,10 @@
 # pi-arm64
 
-The Raspberry Pi 64-bit kit goes here when one is shipped. Only the current kit stays in this folder. Packages are not committed.
+The Raspberry Pi 64-bit kit goes here. Only the current kit stays in this folder.
 
-Today this folder has the install notes only. No `.deb` is in `releases/` yet.
+Kit R12-02-0:
+
+- `mscc_1.0.116_arm64.deb` — servers ms-sdr 3.227, recv 3.160, trans 3.167
+- `mscc-avalonia_1.8.0-2_arm64.deb` — graphical client, app version 1.8.0
+
+The packages are not in git (they are attached to the GitHub Release).
