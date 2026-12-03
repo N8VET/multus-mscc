@@ -81,10 +81,10 @@ void drawSplashScreen(TFT_eSPI &tft) {
 
     tft.setFreeFont(&FreeSansBold12pt7b);
     tft.setTextColor(TFT_WHITE);
-    #ifdef VERSION_LF
-      tft.drawString("LONGWAVE SWR METER", 185, 270);
-    #else
+    #ifdef VERSION_HF
       tft.drawString("160M - 10M SWR METER", 185, 270);
+    #else
+      tft.drawString("LONGWAVE SWR METER", 185, 270);
     #endif
 
     delay(3000);

@@ -1,15 +1,20 @@
 // ========================================================
 // Digital SWR Meter - LVGL code
 // 3.5" E32R35T Touch Display
-// R4.1: bar graph or cross-needle main page 
+// R4.1: bar graph or cross-needle main page
+// R4.2 (W4MMP 2026-11-21): PEAK falls to 0 in 1 s after the hold, FWD + REF together from
+//      carrier drop, scale range kept through the hold / fall (no jump to full scale) 
+// R4.3 (W4MMP 2026-12-01): UDP every 100 ms while a fault is latched, even with no RF,
+//      so a missed WiFi broadcast can't hide the fault for long; 1 s again after RESET
+// LF build (2026-12-03): Ron's R4.3 with the LF toggle; no other changes.
 // ========================================================
 
 // ---   LF/HF VERSION TOGGLE   ---
-#define VERSION_LF        // Uncomment this for 630m/2200m
-// #define VERSION_HF       // Uncomment this for 160m-10m
+#define VERSION_LF       // 630m/2200m
+#undef VERSION_HF
 // --------------------------------
 
-#include <powerTables.h> // Loads appropriate power tables for LF/HF
+#include "powerTables.h" // Loads appropriate power tables for LF/HF
 
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
@@ -22,9 +27,10 @@
 #include <WiFi.h>                // Need this to enable Wi-Fi
 #include <WiFiUdp.h>             // Need for UDP Server
 #include <WebServer.h>           // Web server for dashboard and OTA updates
+#include <ESPmDNS.h>             // W4MMP 2026-11-04: mDNS name hf-swr-meter.local (see handleWiFiBackground)
 #include <time.h>                // Need for clock (only active when wifi is connected)
 #include <esp_sntp.h>            // Need for time sync
-#include <KS9A.h>                // KS9A Splash Screen
+#include "KS9A.h"                // KS9A Splash Screen
 #include <Update.h>              //  Need for Firmware Updates
 #include <lvgl.h>                //  LVGL library
 #include <montserrat_64_swr.h>   // only characters S W R : . 0-9  included in this font
@@ -38,10 +44,10 @@ extern const lv_font_t montserrat_64_swr;
 float fwdVisualMax = 10;   //default to the 10 watt scale
 float refVisualMax = 2;
 
-#ifdef VERSION_LF
-  String codeVersion = "LF R4.1 "__DATE__ " " __TIME__;
+#ifdef VERSION_HF
+  String codeVersion = "HF R4.3 "__DATE__ " " __TIME__;
 #else
-  String codeVersion = "HF R4.1 "__DATE__ " " __TIME__;
+  String codeVersion = "LF R4.3 "__DATE__ " " __TIME__;
 #endif
 
 // LVGL calibration values - we can tweak these if touch is off
@@ -79,6 +85,7 @@ lv_obj_t * btn_meter_style = NULL;
 lv_obj_t * lbl_fwd_val;
 lv_obj_t * lbl_ref_val;
 lv_obj_t * lbl_swr_val;
+lv_obj_t * lbl_swr_peak_val = NULL;   // W4MMP 2026-11-06: peak SWR, right of the big SWR
 lv_obj_t * lbl_swr_title;
 lv_obj_t * bar_fwd;
 lv_obj_t * bar_ref;
@@ -113,6 +120,7 @@ lv_obj_t * ta_port;
 lv_obj_t * screensaver_shield = NULL;
 lv_obj_t * lbl_min_power_val = NULL;
 lv_obj_t * lbl_fault_count_val = NULL;
+lv_obj_t * lbl_tune_grace_val = NULL;   // W4MMP 2026-11-01: SETTINGS page, Tune Allowance value
 lv_obj_t * lbl_swr_limit = NULL;
 
 static char fwdBuf[16]; 
@@ -170,9 +178,19 @@ WiFiUDP udp;
 unsigned long lastUdpTime = 0;
 const unsigned long udpDelayRX = 1000; // send data once per second while receiving
 const unsigned long udpDelayTX = 30;
+const unsigned long udpDelayFault = 100; // W4MMP 2026-12-01: fault latched, no RF
 unsigned long  udpDelay = udpDelayRX;
 unsigned long connectionStartTime = 0;
 bool isAttemptingConnection = false;
+/* W4MMP 2026-11-04: WiFi join RETRY. The original code gave up for good if the meter wasn't on
+ * WiFi 15 s after starting ("AUTH FAILED", WiFi off until a power cycle), which happened at Ron's
+ * station with the right password (router slow / meter started first). Now it waits
+ * WIFI_RETRY_MS and tries again, forever, while WiFi is enabled. See handleWiFiBackground(). */
+#define WIFI_JOIN_TIMEOUT_MS 15000UL
+#define WIFI_RETRY_MS        30000UL
+bool wifiRetryWaiting = false;          // true = join timed out, waiting WIFI_RETRY_MS before trying again
+unsigned long wifiRetryStartMs = 0;     // millis() when the wait started
+unsigned int wifiJoinAttempts = 0;      // attempts since the last successful join (for the screen / Serial)
 
 TFT_eSPI tft = TFT_eSPI();
 SPIClass spiTouch = SPIClass(VSPI);
@@ -187,6 +205,24 @@ Adafruit_MCP23008 mcp;                  // ← NEW: MCP23008 object
 bool minSWRPowerCheckEnabled = false;
 int minSWRPowerThreshold = 10;
 int swrFaultCountLimit = 3;
+/* W4MMP 2026-11-01: TUNE ALLOWANCE.
+ * The fault check counts SWR readings above the alarm level in a row; one FWD+REF pair is read
+ * every ~2.4 ms, so the maximum Trip Count (24) is only ~58 ms of high SWR. An auto-tuner hunting
+ * for a match stays mismatched much longer than that and the meter latched a fault about 1 s into
+ * a 15 m tune at Ron's station.
+ * Fix: the allowance applies ONLY TO TUNES. MSCC (ms-sdr) tells the meter when TUN goes on and
+ * off: HTTP GET /api?tune=1 just BEFORE it keys the radio, /api?tune=0 after it unkeys. While
+ * the tune flag is set, and for at most tuneGraceSec seconds after it was set, high SWR is not
+ * counted, so the tuner can finish. Every other transmission (voice, digital, 2 TONE, CW) gets
+ * the normal fast Trip Count from the first reading, exactly as before.
+ * Safety: the flag clears itself after tuneGraceSec even if tune=0 never arrives (lost request,
+ * MSCC stopped). No flag received (MSCC can't reach the meter) = no allowance = old behaviour.
+ * tuneGraceSec 0 = off (meter behaves exactly as before). Range 0..10 s, default 5 s.
+ * The tune flag is not saved (RAM only). */
+int tuneGraceSec = 5;
+#define TUNE_GRACE_MAX_SEC 10
+bool tuneActive = false;          // set by /api?tune=1 (MSCC TUN on), cleared by tune=0 or timeout
+unsigned long tuneFlagMs = 0;     // millis() when tune=1 arrived
 
 unsigned long lastInteractionTime = 0; 
 bool screenIsOff = false;  // Screen on/off
@@ -208,6 +244,7 @@ float lastForwardPeakPower = -999.0;
 float lastReflectedPower = -999.0;  
 float lastReflectedPeakPower = -999.0;    // ← NEW
 float lastSwr = -999.0;                 // ← NEW
+float lastPeakSwr = -999.0;             // W4MMP 2026-11-06: last peak SWR drawn
 bool lastHighRange = !highRange;        // ← NEW
 float barSmoothFwd = 0.0f;
 float barSmoothRef = 0.0f;
@@ -245,7 +282,20 @@ enum Page { PAGE_MAIN, PAGE_MENU_ROOT, PAGE_SETTINGS, PAGE_DISPLAY, PAGE_NETWORK
 Page currentPage = PAGE_MAIN;
 
 //=======Peak Button===============
-bool showPeakMode = false;  // false = Volts mode (default), true = Peak watts mode
+/* W4MMP 2026-11-06: the PEAK/VOLTS button now steps VOLTS -> PEAK -> AVG -> VOLTS.
+ * AVG = FWD and REF watts averaged over the last 1 s (AVG_SLOTS x PEAK_DECAY_TICK_MS), every
+ * reading counted, pauses included. After RF stops the last AVG is shown for peakHoldSec, then 0.
+ * Saved as "auxMode"; the old "peakMode" bool is read once if "auxMode" was never saved. */
+#define AUX_VOLTS 0
+#define AUX_PEAK  1
+#define AUX_AVG   2
+uint8_t auxMode = AUX_PEAK;
+#define AVG_SLOTS 50                      // 50 x 20 ms = 1 s window
+float avgFWD = 0, avgREF = 0;             // shown AVG values (W)
+float avgSumF = 0, avgSumR = 0;           // readings added up in the current 20 ms slot
+int   avgCntF = 0, avgCntR = 0;
+unsigned long lastRfMs = 0;               // last FWD reading above MIN_POWER_THRESHOLD
+void applyAuxModeStyle();
 bool useCrossNeedle = false; // main page: analog needles vs bar graph
 float lastFwdV = -999.0;
 float lastRefV = -999.0;
@@ -255,11 +305,34 @@ float reflectedVoltage = 0.0f;
 // we will tune it from real measurements
 const float FWD_HIGH_RANGE_SCALE = 2.30f;     // ← start with this value 2.30f
 
-// Peak hold timer 
-unsigned long peakHoldStart = 0;          // Timestamp when RF dropped below threshold
-const unsigned long PEAK_HOLD_DURATION = 600;  // 5 seconds — easy to adjust here manually  
-bool peakHolding = false;                 // Flag if we're in hold period
-#define PEAK_DECAY_STEP 0.95             // Multiplier for smooth fall
+/* W4MMP 2026-11-06: PEAK HOLD.
+ * Before: the hold was a fixed 600 ms that restarted only on a reading AT OR ABOVE the held
+ * peak, then the peak fell x0.95 every 10 ms but never below the latest single reading, so
+ * PEAK looked almost live. REF had no timer of its own.
+ * Now: FWD and REF each have their own timer. The hold restarts on any reading within
+ * PEAK_REFRESH_FRACTION (10%) of the held peak, so steady CW / SSB keeps it up. After
+ * peakHoldSec (0.5..5 s, default 2 s, web setting) the peak falls to 0 in a straight line
+ * over PEAK_FALL_MS (1 s), whatever its size, so FWD and REF finish together (2026-11-21;
+ * was x0.97 every 20 ms: ~6 s from 100 W, while a small REF looked gone after ~2 s). No floor
+ * from the live reading. A higher reading still raises the peak at once and restarts the hold. */
+float peakHoldSec = 2.0f;                 // web setting "Peak Hold (s)", saved as "peakHold"
+#define PEAK_HOLD_MIN_SEC 0.5f
+#define PEAK_HOLD_MAX_SEC 5.0f
+#define PEAK_REFRESH_FRACTION 0.90f       // reading >= 90% of the held peak restarts the hold
+#define PEAK_FALL_MS 1000UL               // W4MMP 2026-11-21: after the hold, straight fall to 0 in 1 s
+#define PEAK_DECAY_TICK_MS 20             // decay / AVG slot tick
+#define PEAK_ZERO_W 0.15f                 // below this the peak is cleared
+unsigned long peakHoldStart = 0;          // FWD: last time a reading was near the peak
+unsigned long peakHoldStartRef = 0;       // REF: same, its own timer
+bool peakHolding = false;                 // FWD peak is being held or decaying
+bool peakHoldingRef = false;              // REF peak is being held or decaying
+float peakHeldFWD = 0, peakHeldREF = 0;   // W4MMP 2026-11-21: value held, start of the 1 s fall
+/* W4MMP 2026-11-06: PEAK SWR (screen only, not in the JSON). Follows the averaged SWR (the big
+ * number), counted only while FWD >= MIN_POWER_THRESHOLD. Held for peakHoldSec; a reading
+ * whose (SWR - 1) is within 10% of the peak's restarts the hold. When the hold runs out it
+ * drops straight to the live SWR (1.00 when not transmitting), no decay. */
+float peakSWR = 1.0f;
+unsigned long peakSwrStart = 0;
 
 //=============Voltage Format =============
 // Voltage format selection: 0 = Measured, 1 = RMS, 2 = Peak
@@ -326,10 +399,12 @@ SettingItem mySettings[] = {
   {"Saver Min",  NULL,   NULL,   &screensaverMinutes,   NULL, NULL,  NULL},
   {"Volt Mode", NULL, NULL, NULL, &voltageFormatMode, NULL, NULL},
   {"Menu TO",  NULL,   NULL,   &menuTimeout,   NULL, NULL,  NULL},
-  {"Peak Mode", NULL, NULL, NULL, NULL, &showPeakMode, NULL},
+  {"Aux Mode", NULL, NULL, NULL, &auxMode, NULL, NULL},   // W4MMP: 0 VOLTS, 1 PEAK, 2 AVG
   {"SWR Min Pwr", NULL, NULL, NULL, NULL, &minSWRPowerCheckEnabled, NULL},
   {"Min SWR Pwr", NULL, NULL, &minSWRPowerThreshold, NULL, NULL, NULL},
-  {"swr Fault Cnt", NULL, NULL, &swrFaultCountLimit, NULL, NULL, NULL}
+  {"swr Fault Cnt", NULL, NULL, &swrFaultCountLimit, NULL, NULL, NULL},
+  {"Tune Allow s", NULL, NULL, &tuneGraceSec, NULL, NULL, NULL},  // W4MMP 2026-11-01
+  {"Peak Hold s", NULL, &peakHoldSec, NULL, NULL, NULL, NULL}     // W4MMP 2026-11-06
 };
 
 const int SETTINGS_COUNT = sizeof(mySettings) / sizeof(mySettings[0]);
@@ -433,11 +508,16 @@ void loadSettings() {
   screensaverEnabled = preferences.getBool("ssEnabled", true); // Default to ON
   screensaverMinutes = preferences.getInt("ssMin", 3);
   menuTimeout = preferences.getInt("menuTO", 30);
-  showPeakMode = preferences.getBool("peakMode", true);
+  // W4MMP: three-way mode; first start after the update takes the old PEAK/VOLTS choice
+  if (preferences.isKey("auxMode")) auxMode = preferences.getUChar("auxMode", AUX_PEAK);
+  else auxMode = preferences.getBool("peakMode", true) ? AUX_PEAK : AUX_VOLTS;
+  if (auxMode > AUX_AVG) auxMode = AUX_PEAK;
   useCrossNeedle = preferences.getBool("needleFace", false);
   minSWRPowerCheckEnabled = preferences.getBool("minPwrEn", false);
   minSWRPowerThreshold = preferences.getInt("minPwrVal", 10);
   swrFaultCountLimit = preferences.getInt("faultLimit", 3);
+  tuneGraceSec = constrain(preferences.getInt("tuneGrace", 5), 0, TUNE_GRACE_MAX_SEC);   // W4MMP
+  peakHoldSec = constrain(preferences.getFloat("peakHold", 2.0f), PEAK_HOLD_MIN_SEC, PEAK_HOLD_MAX_SEC);   // W4MMP
   preferences.end();
 }
 
@@ -460,11 +540,13 @@ void saveSettings() {
   preferences.putBool("ssEnabled", screensaverEnabled);
   preferences.putInt("ssMin", screensaverMinutes);
   preferences.putInt("menuTO", menuTimeout);
-  preferences.putBool("peakMode", showPeakMode);
+  preferences.putUChar("auxMode", auxMode);   // W4MMP
   preferences.putBool("needleFace", useCrossNeedle);
   preferences.putBool("minPwrEn", minSWRPowerCheckEnabled);
   preferences.putInt("minPwrVal", minSWRPowerThreshold);
   preferences.putInt("faultLimit", swrFaultCountLimit);
+  preferences.putInt("tuneGrace", tuneGraceSec);   // W4MMP
+  preferences.putFloat("peakHold", peakHoldSec);   // W4MMP
   preferences.end();
 }
 
@@ -647,13 +729,18 @@ void loop() {
 
                 barSmoothFwd = (instantP > MIN_POWER_THRESHOLD) ? instantP : 0.0f;
 
+                // W4MMP: peak hold. Higher = new peak; within 10% of the peak = hold restarts.
                 if (instantP > MIN_POWER_THRESHOLD) {
-                    if (instantP >= peakFWD){
-                    peakFWD = instantP;
+                    if (instantP >= peakFWD) peakFWD = instantP;
+                    if (instantP >= peakFWD * PEAK_REFRESH_FRACTION) {
                         peakHoldStart = millis();
+                        peakHeldFWD = peakFWD;      // W4MMP 2026-11-21: fall starts from here
                     }
-                    peakHolding = true; 
+                    peakHolding = true;
+                    lastRfMs = millis();
                 }
+                avgSumF += barSmoothFwd;   // W4MMP: AVG, every reading (0 when no RF)
+                avgCntF++;
 
                 // Move to REF
                 ads.startADCReading(ADS1X15_REG_CONFIG_MUX_SINGLE_1, false);
@@ -674,11 +761,27 @@ void loop() {
                 // Follows the REF signal 1:1. Zeroes out if below threshold.
                 barSmoothRef = (instantRP > (MIN_POWER_THRESHOLD)) ? instantRP : 0.0f;
 
-                //  THE REF PEAK LINE: Only moves UP here.
-                // Falls via your decay block once barSmoothRef drops.
-                if (instantRP > peakREF && instantRP > (MIN_POWER_THRESHOLD)) {
-                    peakREF = instantRP;
-                    // Note: We usually let FWD trigger the peakHoldStart timer for both
+                // W4MMP: REF peak hold, same rule as FWD, with its own timer.
+                if (instantRP > MIN_POWER_THRESHOLD) {
+                    if (instantRP >= peakREF) peakREF = instantRP;
+                    if (instantRP >= peakREF * PEAK_REFRESH_FRACTION) {
+                        peakHoldStartRef = millis();
+                        peakHeldREF = peakREF;      // W4MMP 2026-11-21
+                    }
+                    peakHoldingRef = true;
+                }
+                avgSumR += barSmoothRef;   // W4MMP: AVG
+                avgCntR++;
+
+                // W4MMP 2026-11-01: tune allowance, only while MSCC says TUN is on (see tuneGraceSec)
+                bool inTuneGrace = false;
+                if (tuneActive) {
+                    if (tuneGraceSec > 0 && millis() - tuneFlagMs < (unsigned long)tuneGraceSec * 1000UL) {
+                        inTuneGrace = true;
+                    } else {
+                        tuneActive = false;     // allowance used up (or off): normal check from now on
+                        Serial.println("Tune allowance ended: normal SWR check");
+                    }
                 }
 
                 // check for high SWR
@@ -687,6 +790,10 @@ void loop() {
                 if (skipCheck) {
                     highSWRCount = 0; 
                 } 
+                else if (inTuneGrace) {
+                    // W4MMP: tune allowance: high SWR while the tuner searches is not counted
+                    highSWRCount = 0;
+                }
                 else {
                     if (instantP > MIN_POWER_THRESHOLD || instantRP > MIN_POWER_THRESHOLD) {
                         
@@ -737,6 +844,22 @@ void loop() {
                         swr = 1.0f;
                     }
 
+                    // W4MMP 2026-11-06: peak SWR hold
+                    {
+                        unsigned long swrHoldMs = (unsigned long)(peakHoldSec * 1000.0f);
+                        bool swrHoldOver = (millis() - peakSwrStart > swrHoldMs);
+                        if (forwardPower >= MIN_POWER_THRESHOLD) {
+                            if (swr >= peakSWR || swrHoldOver) {
+                                peakSWR = swr;
+                                peakSwrStart = millis();
+                            } else if (swr - 1.0f >= (peakSWR - 1.0f) * PEAK_REFRESH_FRACTION) {
+                                peakSwrStart = millis();
+                            }
+                        } else if (swrHoldOver) {
+                            peakSWR = 1.0f;
+                        }
+                    }
+
                     fwdAccumulator = 0;
                     revAccumulator = 0;
                     currentSample = 0;
@@ -782,7 +905,7 @@ void loop() {
             lastInteractionTime = millis(); 
         } else {
             serialDelay = serialDelayRX;
-            udpDelay = udpDelayRX;
+            udpDelay = faultState ? udpDelayFault : udpDelayRX; // W4MMP 2026-12-01
         }
         
         // Send meter data to serial port
@@ -795,22 +918,22 @@ void loop() {
         // --- RANGE / RELAY CHECK ---
         bool rangeChanged = false;
 
-        #ifdef VERSION_LF   // Longwave version (630m 2200m)
+        #ifdef VERSION_HF   //  HF Version (160m-10m)
+            if (!highRange && forwardPower > 345.0f) {   // W4MMP 2026-11-19: was 400 (low table /1.16, same switch voltage)
+                highRange = true;
+                rangeChanged = true;
+                delay(40);
+            } else if (highRange && forwardPower < 390.0f) {   // W4MMP 2026-11-19: unchanged, high table not rescaled
+                highRange = false;
+                rangeChanged = true;
+                delay(40);
+            }
+        #else      // Longwave version (630m 2200m)
             if (!highRange && forwardPower > 210.0f) {
                 highRange = true;
                 rangeChanged = true;
                 delay(40);
             } else if (highRange && forwardPower < 200.0f) {
-                highRange = false;
-                rangeChanged = true;
-                delay(40);
-            }
-        #else      //  HF Version (160m-10m)
-            if (!highRange && forwardPower > 400.0f) {
-                highRange = true;
-                rangeChanged = true;
-                delay(40);
-            } else if (highRange && forwardPower < 390.0f) {
                 highRange = false;
                 rangeChanged = true;
                 delay(40);
@@ -824,26 +947,76 @@ void loop() {
    } 
 
     // --- PEAK HOLDING & DECAY LOGIC ---
+    // W4MMP 2026-11-06: FWD and REF decay separately, each after its own hold; no live floor.
     static uint32_t lastDecayTick = 0;
 
-    if (peakHolding && (millis() - peakHoldStart > PEAK_HOLD_DURATION)) {
-        if (millis() - lastDecayTick >= 10) { 
-            lastDecayTick = millis();
+    if (millis() - lastDecayTick >= PEAK_DECAY_TICK_MS) {
+        lastDecayTick = millis();
+        unsigned long holdMs = (unsigned long)(peakHoldSec * 1000.0f);
 
-            //  Decay the peak values
-            peakFWD *= PEAK_DECAY_STEP;
-            peakREF *= PEAK_DECAY_STEP;
+        // W4MMP 2026-11-06: AVG, 1 s sliding window of 20 ms slots (each slot = mean of its readings)
+        static float slotF[AVG_SLOTS] = {0}, slotR[AVG_SLOTS] = {0};
+        static float winSumF = 0, winSumR = 0;
+        static int slotIdx = 0;
+        static int slotsFilled = 0;     // slots used since the window was started
+        static bool avgIdle = true;     // true after no RF for longer than the hold
+        bool transmitting = (millis() - lastRfMs < 100);
+        // W4MMP 2026-11-21: carrier just dropped: FWD and REF holds both count from the last RF,
+        // from the values they show now, so the two hold and fall together.
+        static bool wasTransmitting = false;
+        if (wasTransmitting && !transmitting) {
+            if (peakHolding)    { peakHoldStart = lastRfMs;    peakHeldFWD = peakFWD; }
+            if (peakHoldingRef) { peakHoldStartRef = lastRfMs; peakHeldREF = peakREF; }
+        }
+        wasTransmitting = transmitting;
+        float sF = (avgCntF > 0) ? avgSumF / avgCntF : 0.0f;
+        float sR = (avgCntR > 0) ? avgSumR / avgCntR : 0.0f;
+        avgSumF = avgSumR = 0; avgCntF = avgCntR = 0;
+        // New transmission (RF after more than the hold with none): start a fresh window, so
+        // the zeros from the idle time don't drag AVG down for the first second.
+        if (transmitting && avgIdle) {
+            for (int i = 0; i < AVG_SLOTS; i++) { slotF[i] = 0; slotR[i] = 0; }
+            winSumF = winSumR = 0;
+            slotIdx = 0;
+            slotsFilled = 0;
+            avgIdle = false;
+        }
+        winSumF += sF - slotF[slotIdx]; slotF[slotIdx] = sF;
+        winSumR += sR - slotR[slotIdx]; slotR[slotIdx] = sR;
+        slotIdx = (slotIdx + 1) % AVG_SLOTS;
+        if (slotsFilled < AVG_SLOTS) slotsFilled++;
+        if (winSumF < 0) winSumF = 0;   // float rounding guard
+        if (winSumR < 0) winSumR = 0;
+        if (transmitting) {
+            // Shown only once the window holds a full 1 s since key-down (before that the
+            // held value or 0 stays), so the first number is already a steady 1 s average.
+            if (slotsFilled >= AVG_SLOTS) {
+                avgFWD = winSumF / AVG_SLOTS;
+                avgREF = winSumR / AVG_SLOTS;
+            }
+        } else if (millis() - lastRfMs > holdMs) { // unkeyed longer than the hold: clear
+            avgFWD = 0;
+            avgREF = 0;
+            avgIdle = true;
+        }                                          // else: hold the last value
 
-            //  SAFETY: Don't let the peak line fall below the current bar
-            if (peakFWD < barSmoothFwd) peakFWD = barSmoothFwd;
-            if (peakREF < barSmoothRef) peakREF = barSmoothRef;
-
-            //  Reset when values get near zero
-            if (peakFWD < 0.15f && barSmoothFwd < 0.15f) {
+        // W4MMP 2026-11-21: after the hold, straight line from the held value to 0 in PEAK_FALL_MS
+        if (peakHolding && (millis() - peakHoldStart > holdMs)) {
+            unsigned long fallMs = millis() - peakHoldStart - holdMs;
+            peakFWD = (fallMs >= PEAK_FALL_MS) ? 0.0f
+                    : peakHeldFWD * (1.0f - (float)fallMs / (float)PEAK_FALL_MS);
+            if (peakFWD < PEAK_ZERO_W) {
                 peakFWD = 0;
-                peakREF = 0;
                 peakHolding = false;
-                barSmoothFwd = 0;
+            }
+        }
+        if (peakHoldingRef && (millis() - peakHoldStartRef > holdMs)) {
+            unsigned long fallMs = millis() - peakHoldStartRef - holdMs;
+            peakREF = (fallMs >= PEAK_FALL_MS) ? 0.0f
+                    : peakHeldREF * (1.0f - (float)fallMs / (float)PEAK_FALL_MS);
+            if (peakREF < PEAK_ZERO_W) {
+                peakREF = 0;
+                peakHoldingRef = false;
             }
         }
     }
@@ -1022,10 +1195,10 @@ void drawMainPage() {
 
     //  Title
     lv_obj_t * header = lv_label_create(screen_main);
-    #ifdef VERSION_LF
-      lv_label_set_text_static(header, "LONGWAVE SWR METER");
-    #else
+    #ifdef VERSION_HF
       lv_label_set_text_static(header, "160M - 10M SWR METER");
+    #else
+      lv_label_set_text_static(header, "LONGWAVE SWR METER");
     #endif
 
     lv_obj_set_style_text_font(header, &lv_font_montserrat_24, 0);
@@ -1038,7 +1211,7 @@ void drawMainPage() {
     lv_obj_set_style_text_font(lbl_swr_title, &montserrat_64_swr, 0);
     lv_obj_set_style_text_color(lbl_swr_title, lv_color_hex(0xEEEEEE), 0);
     lv_label_set_text_static(lbl_swr_title, "SWR:");
-    lv_obj_set_pos(lbl_swr_title, 70, 40);
+    lv_obj_set_pos(lbl_swr_title, 5, 40);     // W4MMP 2026-11-06: was 70, room for PEAK SWR
     //lv_obj_set_style_transform_scale(lbl_swr_title, 333, 0); //~ 1.3X size
     lv_obj_clear_flag(lbl_swr_title, LV_OBJ_FLAG_CLICKABLE);
 
@@ -1047,10 +1220,27 @@ void drawMainPage() {
     lv_obj_set_style_text_font(lbl_swr_val, &montserrat_64_swr, 0);
     lv_obj_set_style_text_color(lbl_swr_val, lv_palette_main(LV_PALETTE_AMBER), 0);
     lv_label_set_text(lbl_swr_val, "1.00");
-    lv_obj_set_pos(lbl_swr_val, 270, 40);
+    lv_obj_set_pos(lbl_swr_val, 195, 40);     // W4MMP 2026-11-06: was 270
     //lv_obj_set_style_transform_scale(lbl_swr_val, 333, 0); //~ 1.3X size
     lv_obj_add_flag(lbl_swr_val, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_clear_flag(lbl_swr_val, LV_OBJ_FLAG_CLICKABLE);
+
+    // W4MMP 2026-11-06: PEAK SWR, small caption + value right of the big SWR (always shown)
+    lv_obj_t * lbl_swr_peak_title = lv_label_create(screen_main);
+    lv_obj_set_style_text_font(lbl_swr_peak_title, &lv_font_montserrat_18, 0);
+    lv_obj_set_style_text_color(lbl_swr_peak_title, lv_color_hex(0xEEEEEE), 0);
+    lv_label_set_text_static(lbl_swr_peak_title, "PEAK");
+    lv_obj_set_pos(lbl_swr_peak_title, 385, 44);
+    lv_obj_clear_flag(lbl_swr_peak_title, LV_OBJ_FLAG_CLICKABLE);
+
+    lbl_swr_peak_val = lv_label_create(screen_main);
+    lv_obj_set_style_text_font(lbl_swr_peak_val, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_color(lbl_swr_peak_val, lv_palette_main(LV_PALETTE_AMBER), 0);
+    lv_label_set_text(lbl_swr_peak_val, "1.00");
+    lv_obj_set_pos(lbl_swr_peak_val, 385, 66);
+    lv_obj_add_flag(lbl_swr_peak_val, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_clear_flag(lbl_swr_peak_val, LV_OBJ_FLAG_CLICKABLE);
+    lastPeakSwr = -999.0f;
 
     //  FWD Section
     lv_obj_t * lbl_fwd_title = lv_label_create(screen_main);
@@ -1261,30 +1451,13 @@ void drawMainPage() {
   lv_obj_set_style_bg_color(btn_peak, lv_palette_darken(LV_PALETTE_BLUE, 2), LV_STATE_PRESSED);
   // Add the Label
   lbl_peak_btn = lv_label_create(btn_peak);
-  lv_label_set_text(lbl_peak_btn, showPeakMode ? "PEAK" : "VOLTS");
   lv_obj_center(lbl_peak_btn);
-  if (showPeakMode) {
-     lv_obj_set_style_border_color(btn_peak, lv_palette_main(LV_PALETTE_AMBER), 0);
-     lv_obj_set_style_text_color(lbl_peak_btn, lv_palette_main(LV_PALETTE_AMBER), 0);
-     saveSettings();
-   } else {
-     lv_obj_set_style_border_color(btn_peak, lv_color_hex(0x00FFFF), 0); // Cyan
-     lv_obj_set_style_text_color(lbl_peak_btn, lv_color_hex(0x00FFFF), 0);
-     saveSettings();
-   }
+  applyAuxModeStyle();   // W4MMP: VOLTS / PEAK / AVG
 
   lv_obj_add_event_cb(btn_peak, [](lv_event_t * e) {
-      showPeakMode = !showPeakMode;
-      lv_label_set_text(lbl_peak_btn, showPeakMode ? "PEAK" : "VOLTS");
-      if (showPeakMode) {
-          lv_obj_set_style_border_color(btn_peak, lv_palette_main(LV_PALETTE_AMBER), 0);
-          lv_obj_set_style_text_color(lbl_peak_btn, lv_palette_main(LV_PALETTE_AMBER), 0);
-          saveSettings();
-      } else {
-          lv_obj_set_style_border_color(btn_peak, lv_color_hex(0x00FFFF), 0); // Cyan
-          lv_obj_set_style_text_color(lbl_peak_btn, lv_color_hex(0x00FFFF), 0);
-          saveSettings();
-      }
+      auxMode = (auxMode + 1) % 3;   // W4MMP: VOLTS -> PEAK -> AVG -> VOLTS
+      applyAuxModeStyle();
+      saveSettings();
       lastFwdV = -999.0f;
       lastRefV = -999.0f;
   }, LV_EVENT_CLICKED, NULL);
@@ -1354,6 +1527,16 @@ void drawMainPage() {
     lastRefV = -999.0f;
 }
 
+/* W4MMP 2026-11-21: scale ranges from the larger of the live reading and the held peak, so the
+ * peak marker does not jump to full scale when the carrier drops (the live reading goes to 0
+ * and the scale used to switch to its lowest range while the peak was still held). */
+static int fwdScaleMax(float p) {
+    return (p <= 10.0f) ? 10 : (p <= 100.0f) ? 100 : (p <= 200.0f) ? 200 : (p <= 500.0f) ? 500 : 1000;
+}
+static int refScaleMax(float p) {
+    return (p <= 2.0f) ? 2 : (p <= 10.0f) ? 10 : 50;
+}
+
 void updateDynamicValues() {
 
   if (isUpdatingOTA) return;
@@ -1387,8 +1570,23 @@ void updateDynamicValues() {
       lastSwr = swr; // Update the tracking variable
   }
 
+  // W4MMP 2026-11-06: PEAK SWR
+  if (lbl_swr_peak_val != NULL && fabs(peakSWR - lastPeakSwr) >= SWR_CHANGE_THRESHOLD) {
+      char pkBuf[10];
+      dtostrf(peakSWR, 4, 2, pkBuf);
+      lv_label_set_text(lbl_swr_peak_val, pkBuf);
+      lv_obj_set_style_text_color(lbl_swr_peak_val,
+          lv_palette_main(peakSWR > swrAlarmThreshold ? LV_PALETTE_RED : LV_PALETTE_AMBER), 0);
+      lastPeakSwr = peakSWR;
+  }
+
     // FWD power
-    if (fabs(forwardPower - lastForwardPower) >= POWER_CHANGE_THRESHOLD) {
+    // W4MMP 2026-11-21: range from the live reading or the held peak; while the peak holds or
+    // falls, from the value it started from, so the range can't step down mid-fall (a 105 W
+    // peak on the 200 W scale used to jump to full scale when it fell under 100 W).
+    float fwdRangeP = max(forwardPower, peakHolding ? max(peakFWD, peakHeldFWD) : peakFWD);
+    if (fabs(forwardPower - lastForwardPower) >= POWER_CHANGE_THRESHOLD ||
+        fwdScaleMax(fwdRangeP) != fwdVisualMax) {
 
         char fwdBuf[16];
         if (isnan(forwardPower) || isinf(forwardPower)) forwardPower = 0.0;
@@ -1400,19 +1598,19 @@ void updateDynamicValues() {
         int majorEvery;
 
         // Dynamic Peak Scale Logic
-        if (forwardPower <= 10.0f) {
+        if (fwdRangeP <= 10.0f) {
             newMax = 10;   
             totalTicks = 21; // 0, 1, 2...10
             majorEvery = 2;  // Label every 1W
-        } else if (forwardPower <= 100.0f) {
+        } else if (fwdRangeP <= 100.0f) {
             newMax = 100;   
             totalTicks = 21;
             majorEvery = 2; 
-        } else if  (forwardPower <= 200.0f) {
+        } else if  (fwdRangeP <= 200.0f) {
             newMax = 200;   
             totalTicks = 21;
             majorEvery = 2; 
-        } else if (forwardPower <= 500.0f) {
+        } else if (fwdRangeP <= 500.0f) {
             newMax = 500;
             totalTicks = 21;
             majorEvery = 2;
@@ -1447,7 +1645,9 @@ void updateDynamicValues() {
 
   // REF power
   
-  if (fabs(reflectedPower - lastReflectedPower) >= 0.05) {
+  float refRangeP = max(reflectedPower, peakHoldingRef ? max(peakREF, peakHeldREF) : peakREF);   // W4MMP 2026-11-21: as FWD
+  if (fabs(reflectedPower - lastReflectedPower) >= 0.05 ||
+      refScaleMax(refRangeP) != refVisualMax) {
 
         char refBuf[16];
         if (isnan(reflectedPower) || isinf(reflectedPower)) reflectedPower = 0.0;
@@ -1459,11 +1659,11 @@ void updateDynamicValues() {
         int totalTicksRef;
         int majorEveryRef;
 
-        if (reflectedPower <= 2.0f) {
+        if (refRangeP <= 2.0f) {
             newMaxRef = 2;     
             totalTicksRef = 9;  
             majorEveryRef = 2;
-        } else if (reflectedPower <= 10.0f) {
+        } else if (refRangeP <= 10.0f) {
             newMaxRef = 10;    
             totalTicksRef = 11; 
             majorEveryRef = 2;  
@@ -1511,8 +1711,11 @@ void updateDynamicValues() {
   float displayedFwd;
   const char* fwdUnit;
 
-  if (showPeakMode) {
+  if (auxMode == AUX_PEAK) {
     displayedFwd = peakFWD;          // Peak hold in watts
+    fwdUnit = "W";
+  } else if (auxMode == AUX_AVG) {
+    displayedFwd = avgFWD;           // W4MMP: 1 s average in watts
     fwdUnit = "W";
   } else {
     switch (voltageFormatMode) {
@@ -1534,8 +1737,13 @@ void updateDynamicValues() {
     }
   }
 
+  // W4MMP: in AVG mode the values are redrawn at most 4 times a second
+  static uint32_t lastAvgDraw = 0;
+  bool auxDrawSlot = (auxMode != AUX_AVG) || (millis() - lastAvgDraw >= 250);
+  if (auxMode == AUX_AVG && auxDrawSlot) lastAvgDraw = millis();
+
   // --- FWD Auxiliary (Voltage or Peak) Logic ---
-  if (fabs(displayedFwd - lastFwdV) >= (showPeakMode ? POWER_CHANGE_THRESHOLD : 0.002)) {
+  if (auxDrawSlot && fabs(displayedFwd - lastFwdV) >= (auxMode != AUX_VOLTS ? POWER_CHANGE_THRESHOLD : 0.002)) {
     char auxBuf[20];
     
     snprintf(auxBuf, sizeof(auxBuf), "%6.3f %s", (double)displayedFwd, fwdUnit);
@@ -1548,8 +1756,11 @@ void updateDynamicValues() {
   float displayedRef;
   const char* refUnit = "V";  // always "V" unless in peak watts mode
 
-  if (showPeakMode) {
+  if (auxMode == AUX_PEAK) {
     displayedRef = peakREF;
+    refUnit = "W";
+  } else if (auxMode == AUX_AVG) {
+    displayedRef = avgREF;
     refUnit = "W";
   } else {
     switch (voltageFormatMode) {
@@ -1570,7 +1781,7 @@ void updateDynamicValues() {
 
   //--- REF Auxiliary (Voltage or Peak) Logic ---
 
-  if (fabs(displayedRef - lastRefV) >= (showPeakMode ? POWER_CHANGE_THRESHOLD : 0.002)) {
+  if (auxDrawSlot && fabs(displayedRef - lastRefV) >= (auxMode != AUX_VOLTS ? POWER_CHANGE_THRESHOLD : 0.002)) {
       char refAuxBuf[20];
       snprintf(refAuxBuf, sizeof(refAuxBuf), "%6.3f %s", (double)displayedRef, refUnit);
       lv_label_set_text(lbl_ref_aux_val, refAuxBuf);
@@ -1687,10 +1898,10 @@ void setupWiFi() {
         WiFi.mode(WIFI_OFF);
         return;
     }
-    #ifdef VERSION_LF
-       WiFi.setHostname("LF-SWR-METER");
+    #ifdef VERSION_HF
+       WiFi.setHostname("HF-SWR-METER");
     #else
-       WiFi.setHostname("HF-SWR-METER");   
+       WiFi.setHostname("LF-SWR-METER");
     #endif
 
     if (useStaticIP) {
@@ -1765,20 +1976,45 @@ void handleWiFiBackground() {
     bool isConnected = (WiFi.status() == WL_CONNECTED);
 
     if (!isConnected && isAttemptingConnection) {
-        if (millis() - connectionStartTime > 15000) { // 15 second timeout
-            Serial.println("Connection Timeout: Likely Wrong Password. Disabling WiFi.");
-            WiFi.disconnect(true); // Shut down the reconnect loop
+        if (millis() - connectionStartTime > WIFI_JOIN_TIMEOUT_MS) { // 15 second timeout
+            /* W4MMP 2026-11-04: don't give up for good (see WIFI_RETRY_MS). Say why if the ESP32
+             * knows: network not found, or join failed (often a wrong password). Either way
+             * stop this attempt and try again after WIFI_RETRY_MS. */
+            wl_status_t st = WiFi.status();
+            // short: ipBuf is 16 chars and gets "-RETRY" added
+            const char *why = (st == WL_NO_SSID_AVAIL) ? "NO NET"
+                            : (st == WL_CONNECT_FAILED) ? "JOIN FAIL"
+                            : "NO WIFI";
+            wifiJoinAttempts++;
+            Serial.printf("WiFi join timeout (attempt %u, status %d = %s). Retry in %lu s.\n",
+                          wifiJoinAttempts, (int)st, why, WIFI_RETRY_MS / 1000);
+            WiFi.disconnect(true); // stop this attempt; setupWiFi() starts a fresh one
             isAttemptingConnection = false;
-            
-            // Update UI to show the failure
-            if (lbl_ip != NULL && lv_obj_is_valid(lbl_ip)) lv_label_set_text(lbl_ip, "AUTH FAILED");
+            wifiRetryWaiting = true;
+            wifiRetryStartMs = millis();
+
+            // Update UI: reason + that it will retry (was "AUTH FAILED", final)
+            snprintf(ipBuf, sizeof(ipBuf), "%s-RETRY", why);
+            if (lbl_ip != NULL && lv_obj_is_valid(lbl_ip)) lv_label_set_text(lbl_ip, ipBuf);
             return;
         }
+    }
+
+    // W4MMP 2026-11-04: retry the join after the wait
+    if (!isConnected && wifiRetryWaiting && millis() - wifiRetryStartMs >= WIFI_RETRY_MS) {
+        wifiRetryWaiting = false;
+        Serial.println("WiFi: retrying join");
+        setupWiFi();      // sets CONNECTING..., restarts the 15 s timer
+        if (lbl_ip != NULL && lv_obj_is_valid(lbl_ip)) lv_label_set_text(lbl_ip, ipBuf);
+        return;
     }
 
     // STATE CHANGE: Just connected!
     if (isConnected && !wasConnected) {
         isAttemptingConnection = false;
+        wifiRetryWaiting = false;      // W4MMP: join retry (see WIFI_RETRY_MS)
+        if (wifiJoinAttempts) Serial.printf("WiFi joined after %u failed attempt(s)\n", wifiJoinAttempts);
+        wifiJoinAttempts = 0;
         Serial.println("WiFi Connected!");
         String ipStr = WiFi.localIP().toString();
         strncpy(ipBuf, ipStr.c_str(), sizeof(ipBuf) - 1);
@@ -1797,7 +2033,25 @@ void handleWiFiBackground() {
             server.begin();
             Serial.println("Web Server Started");
         }
-        
+
+        /* W4MMP 2026-11-04: mDNS name, so PCs can reach the meter as hf-swr-meter.local
+         * (lf-swr-meter.local on the LF build) without the router's DNS. Needed where a VPN
+         * (e.g. ProtonVPN) blocks DNS to the router but lets mDNS through ("Access devices
+         * by name"). Started on every (re)connect; MDNS.end() first so a reconnect doesn't
+         * leave a stale responder. Advertises the web page (http, port 80). */
+        MDNS.end();
+        #ifdef VERSION_HF
+        const char *mdnsName = "hf-swr-meter";
+        #else
+        const char *mdnsName = "lf-swr-meter";
+        #endif
+        if (MDNS.begin(mdnsName)) {
+            MDNS.addService("http", "tcp", 80);
+            Serial.printf("mDNS: %s.local\n", mdnsName);
+        } else {
+            Serial.println("mDNS start FAILED");
+        }
+
         // Configure NTP & clock
         sntp_set_sync_interval(24 * 60 * 60 * 1000);
         configTzTime("UTC0", "pool.ntp.org", "time.nist.gov");
@@ -1825,11 +2079,17 @@ String buildJsonData() {
     json += "\"fwd\":" + String(forwardPower, 1) + ",";
     json += "\"ref\":" + String(reflectedPower, 1) + ",";
     json += "\"peak\":" + String(peakFWD, 1) + ",";
+    json += "\"peakRef\":" + String(peakREF, 1) + ",";       // W4MMP 2026-11-06
+    json += "\"avg\":" + String(avgFWD, 1) + ",";            // W4MMP 2026-11-06: 1 s average
+    json += "\"avgRef\":" + String(avgREF, 1) + ",";
+    json += "\"peakHold\":" + String(peakHoldSec, 1) + ",";  // W4MMP 2026-11-06
     json += "\"swr\":" + String(swr, 2) + ",";
     json += "\"fault\":" + String(faultState ? 1 : 0) + ",";
     json += "\"tx\":" + String(forwardPower > MIN_POWER_THRESHOLD ? 1 : 0) + ",";
     json += "\"swrThr\":" + String(swrAlarmThreshold, 1) + ",";
     json += "\"tripCnt\":" + String(swrFaultCountLimit) + ",";
+    json += "\"tuneGrace\":" + String(tuneGraceSec) + ",";   // W4MMP
+    json += "\"tune\":" + String(tuneActive ? 1 : 0) + ",";      // W4MMP: TUN flag from MSCC
     json += "\"bypass\":" + String(minSWRPowerCheckEnabled ? 1 : 0) + ",";
     json += "\"lowThr\":" + String((float)minSWRPowerThreshold, 1);
     json += "}";
@@ -1847,6 +2107,19 @@ void setupWebServerRoutes() {
             }
         }
         
+        // --- W4MMP 2026-11-01: TUNE FLAG from MSCC (ms-sdr): /api?tune=1 before TUN, tune=0 after.
+        // RAM only, not saved (it changes on every tune). See tuneGraceSec.
+        if (server.hasArg("tune")) {
+            if (server.arg("tune").toInt() != 0) {
+                tuneActive = true;
+                tuneFlagMs = millis();
+                Serial.printf("TUNE on from MSCC: SWR allowance %d s\n", tuneGraceSec);
+            } else {
+                tuneActive = false;
+                Serial.println("TUNE off from MSCC: normal SWR check");
+            }
+        }
+
         // --- HANDLE SETTINGS UPDATES ---
         if (server.hasArg("set")) {
             String target = server.arg("set");
@@ -1861,6 +2134,8 @@ void setupWebServerRoutes() {
                 }
             }
             if (target == "tripCnt")   swrFaultCountLimit = (int)constrain(val, 3, 24);
+            if (target == "tuneGrace") tuneGraceSec = (int)constrain(val, 0, TUNE_GRACE_MAX_SEC);   // W4MMP
+            if (target == "peakHold")  peakHoldSec = constrain(val, PEAK_HOLD_MIN_SEC, PEAK_HOLD_MAX_SEC);   // W4MMP
             if (target == "bypass")    minSWRPowerCheckEnabled = (val > 0.5);
             if (target == "lowThr")    minSWRPowerThreshold = constrain(val, 5.0, 50.0);
             saveSettings();
@@ -2058,10 +2333,10 @@ void setupWebServerRoutes() {
         <body>
             <div class="container" id="main-ui" style="display:none;">
      )rawdelay";
-        #ifdef VERSION_LF      
-                html += "<h3 class='widget-title'>LONGWAVE SWR METER</h3>";
-        #else
+        #ifdef VERSION_HF
                 html += "<h3 class='widget-title'>160M - 10M SWR METER</h3>";
+        #else
+                html += "<h3 class='widget-title'>LONGWAVE SWR METER</h3>";
         #endif
      html += R"rawdelay(<div class="swr-box" id="swr-card" 
                     onclick="resetFault()" 
@@ -2101,6 +2376,14 @@ void setupWebServerRoutes() {
                     <div class="set-item">
                         <label>Trip Count</label>
                         <input type="number" step="3" min="3" max="24" id="set-trip" onchange="updateParam('tripCnt', this.value)">
+                    </div>
+                    <div class="set-item">
+                        <label>Tune Allowance (s)</label>
+                        <input type="number" step="1" min="0" max="10" id="set-tunegrace" onchange="updateParam('tuneGrace', this.value)">
+                    </div>
+                    <div class="set-item">
+                        <label>Peak Hold (s)</label>
+                        <input type="number" step="0.5" min="0.5" max="5" id="set-peakhold" onchange="updateParam('peakHold', this.value)">
                     </div>
                     <div class="set-item">
                         <label>Low Power Bypass</label>
@@ -2193,6 +2476,8 @@ void setupWebServerRoutes() {
 
                     syncInput('set-swr', d.swrThr);
                     syncInput('set-trip', d.tripCnt);
+                    syncInput('set-tunegrace', d.tuneGrace);
+                    syncInput('set-peakhold', d.peakHold);
                     syncInput('set-bypass', d.bypass);
                     syncInput('set-lowThr', d.lowThr);
 
@@ -2488,18 +2773,18 @@ void drawSettingsPage() {
     lv_obj_set_style_text_font(lbl_swr_title, &lv_font_montserrat_24, 0); 
     lv_label_set_text(lbl_swr_title, "SWR Threshold:");
     lv_obj_set_style_text_color(lbl_swr_title, lv_color_white(), 0);
-    lv_obj_set_pos(lbl_swr_title, 10, 75);
+    lv_obj_set_pos(lbl_swr_title, 10, 57);
 
     lbl_swr_threshold_val = lv_label_create(screen_settings);
     lv_obj_set_style_text_font(lbl_swr_threshold_val, &lv_font_montserrat_24, 0); 
     lv_obj_set_style_text_color(lbl_swr_threshold_val, lv_color_hex(0x00FFFF), 0);
-    lv_obj_set_pos(lbl_swr_threshold_val, 360, 75); 
+    lv_obj_set_pos(lbl_swr_threshold_val, 360, 57); 
     updateSWRAlarmDisplay();
 
     lv_obj_t * btn_swr_min = lv_button_create(screen_settings);
     lv_obj_set_style_text_font(btn_swr_min, &lv_font_montserrat_24, 0);
     lv_obj_set_size(btn_swr_min, 60, 40);
-    lv_obj_set_pos(btn_swr_min, 270, 70);
+    lv_obj_set_pos(btn_swr_min, 270, 52);
     lv_obj_t * lbl_swr_min = lv_label_create(btn_swr_min);
     lv_label_set_text(lbl_swr_min, "-");
     lv_obj_center(lbl_swr_min);
@@ -2507,7 +2792,7 @@ void drawSettingsPage() {
     lv_obj_t * btn_swr_plus = lv_button_create(screen_settings);
     lv_obj_set_style_text_font(btn_swr_plus, &lv_font_montserrat_24, 0);
     lv_obj_set_size(btn_swr_plus, 60, 40);
-    lv_obj_set_pos(btn_swr_plus, 420, 70);
+    lv_obj_set_pos(btn_swr_plus, 420, 52);
     lv_obj_t * lbl_swr_plus = lv_label_create(btn_swr_plus);
     lv_label_set_text(lbl_swr_plus, "+");
     lv_obj_center(lbl_swr_plus);
@@ -2518,17 +2803,17 @@ void drawSettingsPage() {
     lv_obj_set_style_text_font(lbl_fault_title, &lv_font_montserrat_24, 0); 
     lv_label_set_text(lbl_fault_title, "Fault Trip Count:");
     lv_obj_set_style_text_color(lbl_fault_title, lv_color_white(), 0);
-    lv_obj_set_pos(lbl_fault_title, 10, 130);
+    lv_obj_set_pos(lbl_fault_title, 10, 109);
 
     lbl_fault_count_val = lv_label_create(screen_settings);
     lv_obj_set_style_text_font(lbl_fault_count_val, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(lbl_fault_count_val, lv_color_hex(0x00FFFF), 0);
-    lv_obj_set_pos(lbl_fault_count_val, 360, 130);
+    lv_obj_set_pos(lbl_fault_count_val, 360, 109);
     updateFaultCountDisplay();
 
     lv_obj_t * btn_fault_min = lv_button_create(screen_settings);
     lv_obj_set_size(btn_fault_min, 60, 40);
-    lv_obj_set_pos(btn_fault_min, 270, 126);
+    lv_obj_set_pos(btn_fault_min, 270, 104);
     lv_obj_t * lbl_btn3 = lv_label_create(btn_fault_min);
     lv_label_set_text(lbl_btn3, "-");
     lv_obj_set_style_text_font(lbl_btn3, &lv_font_montserrat_24, 0); 
@@ -2536,7 +2821,7 @@ void drawSettingsPage() {
 
     lv_obj_t * btn_fault_plus = lv_button_create(screen_settings);
     lv_obj_set_size(btn_fault_plus, 60, 40);
-    lv_obj_set_pos(btn_fault_plus, 420, 126);
+    lv_obj_set_pos(btn_fault_plus, 420, 104);
     lv_obj_t * lbl_btn4 = lv_label_create(btn_fault_plus);
     lv_label_set_text(lbl_btn4, "+");
     lv_obj_set_style_text_font(lbl_btn4, &lv_font_montserrat_24, 0); 
@@ -2547,10 +2832,10 @@ void drawSettingsPage() {
     lv_obj_set_style_text_font(lbl_pwr_chk, &lv_font_montserrat_24, 0); 
     lv_label_set_text(lbl_pwr_chk, "Low-Pwr Bypass:");
     lv_obj_set_style_text_color(lbl_pwr_chk, lv_color_white(), 0);
-    lv_obj_set_pos(lbl_pwr_chk, 10, 210);
+    lv_obj_set_pos(lbl_pwr_chk, 10, 161);
 
     lv_obj_t * sw_min_pwr = lv_switch_create(screen_settings);
-    lv_obj_set_pos(sw_min_pwr, 270, 204);
+    lv_obj_set_pos(sw_min_pwr, 270, 156);
     if(minSWRPowerCheckEnabled) lv_obj_add_state(sw_min_pwr, LV_STATE_CHECKED);
 
     // Min Power Value (0-50W, 5W steps) 
@@ -2558,17 +2843,17 @@ void drawSettingsPage() {
     lv_obj_set_style_text_font(lbl_min_pwr_val_title, &lv_font_montserrat_24, 0); 
     lv_label_set_text(lbl_min_pwr_val_title, "Bypass Below (W):");
     lv_obj_set_style_text_color(lbl_min_pwr_val_title, lv_color_white(), 0);
-    lv_obj_set_pos(lbl_min_pwr_val_title, 10, 260);
+    lv_obj_set_pos(lbl_min_pwr_val_title, 10, 213);
 
     lbl_min_power_val = lv_label_create(screen_settings);
     lv_obj_set_style_text_font(lbl_min_power_val, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(lbl_min_power_val, lv_color_hex(0x00FFFF), 0);
-    lv_obj_set_pos(lbl_min_power_val, 360, 260);
+    lv_obj_set_pos(lbl_min_power_val, 360, 213);
     updateMinPowerDisplay(); // Custom helper to update "X Watts"
 
     lv_obj_t * btn_pwr_min = lv_button_create(screen_settings);
     lv_obj_set_size(btn_pwr_min, 60, 40);
-    lv_obj_set_pos(btn_pwr_min, 270, 254);
+    lv_obj_set_pos(btn_pwr_min, 270, 208);
     lv_obj_t * lbl_btn5 = lv_label_create(btn_pwr_min);
     lv_label_set_text(lbl_btn5, "-");
     lv_obj_set_style_text_font(lbl_btn5, &lv_font_montserrat_24, 0); 
@@ -2576,11 +2861,51 @@ void drawSettingsPage() {
 
     lv_obj_t * btn_pwr_plus = lv_button_create(screen_settings);
     lv_obj_set_size(btn_pwr_plus, 60, 40);
-    lv_obj_set_pos(btn_pwr_plus, 410, 254);
+    lv_obj_set_pos(btn_pwr_plus, 410, 208);
     lv_obj_t * lbl_btn6 = lv_label_create(btn_pwr_plus);
     lv_label_set_text(lbl_btn6, "+");
     lv_obj_set_style_text_font(lbl_btn6, &lv_font_montserrat_24, 0); 
     lv_obj_center(lbl_btn6);
+
+    // W4MMP 2026-11-01: Tune Allowance (0-10 s, 1 s steps, 0 = OFF). SWR is not counted while MSCC
+    // says TUN is on, for at most this time (see tuneGraceSec). Saved with the others on Back.
+    lv_obj_t * lbl_tune_title = lv_label_create(screen_settings);
+    lv_obj_set_style_text_font(lbl_tune_title, &lv_font_montserrat_24, 0);
+    lv_label_set_text(lbl_tune_title, "Tune Allow (s):");
+    lv_obj_set_style_text_color(lbl_tune_title, lv_color_white(), 0);
+    lv_obj_set_pos(lbl_tune_title, 10, 265);
+
+    lbl_tune_grace_val = lv_label_create(screen_settings);
+    lv_obj_set_style_text_font(lbl_tune_grace_val, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(lbl_tune_grace_val, lv_color_hex(0x00FFFF), 0);
+    lv_obj_set_pos(lbl_tune_grace_val, 360, 265);
+    updateTuneGraceDisplay();
+
+    lv_obj_t * btn_tune_min = lv_button_create(screen_settings);
+    lv_obj_set_size(btn_tune_min, 60, 40);
+    lv_obj_set_pos(btn_tune_min, 270, 260);
+    lv_obj_t * lbl_btn7 = lv_label_create(btn_tune_min);
+    lv_label_set_text(lbl_btn7, "-");
+    lv_obj_set_style_text_font(lbl_btn7, &lv_font_montserrat_24, 0);
+    lv_obj_center(lbl_btn7);
+
+    lv_obj_t * btn_tune_plus = lv_button_create(screen_settings);
+    lv_obj_set_size(btn_tune_plus, 60, 40);
+    lv_obj_set_pos(btn_tune_plus, 420, 260);
+    lv_obj_t * lbl_btn8 = lv_label_create(btn_tune_plus);
+    lv_label_set_text(lbl_btn8, "+");
+    lv_obj_set_style_text_font(lbl_btn8, &lv_font_montserrat_24, 0);
+    lv_obj_center(lbl_btn8);
+
+    lv_obj_add_event_cb(btn_tune_min, [](lv_event_t * e){
+        if (tuneGraceSec > 0) tuneGraceSec -= 1;
+        updateTuneGraceDisplay();
+    }, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_add_event_cb(btn_tune_plus, [](lv_event_t * e){
+        if (tuneGraceSec < TUNE_GRACE_MAX_SEC) tuneGraceSec += 1;
+        updateTuneGraceDisplay();
+    }, LV_EVENT_CLICKED, NULL);
 
     setupBackButton(screen_settings, PAGE_MENU_ROOT); 
 
@@ -2626,6 +2951,13 @@ void drawSettingsPage() {
 void updateMinPowerDisplay() {
     if (lbl_min_power_val != NULL) {
         lv_label_set_text_fmt(lbl_min_power_val, "%d", minSWRPowerThreshold);
+    }
+}
+
+void updateTuneGraceDisplay() {   // W4MMP 2026-11-01
+    if (lbl_tune_grace_val != NULL) {
+        if (tuneGraceSec <= 0) lv_label_set_text(lbl_tune_grace_val, "OFF");
+        else lv_label_set_text_fmt(lbl_tune_grace_val, "%d", tuneGraceSec);
     }
 }
 
@@ -3060,6 +3392,7 @@ void drawNetworkPage() {
             WiFi.disconnect(true);
             wasConnected = false;
             isAttemptingConnection = false;
+            wifiRetryWaiting = false;   // W4MMP: WiFi turned off by the user = no join retry
         }
         updateNetworkPageValues();
     }, LV_EVENT_CLICKED, NULL);
@@ -3611,6 +3944,7 @@ void forceDataRedraw() {
   lastForwardPeakPower = -1.0;
   lastReflectedPower = -1.0;
   lastSwr = -1.0;
+  lastPeakSwr = -1.0;   // W4MMP 2026-11-06
   lastHighRange = "garbage";
   fwdVisualMax = -1;
   refVisualMax = -1;
@@ -4182,4 +4516,23 @@ void resetSWRFault() {
         Serial.println("Fault RESET executed");
         Serial.println("SWR Fault Reset via Web Interface");
     }
+}
+
+// W4MMP 2026-11-06: PEAK/VOLTS/AVG button text and colour, and the label beside the value.
+void applyAuxModeStyle() {
+    const char* btnText = "VOLTS";
+    const char* auxText = "VOLT:";
+    lv_color_t col = lv_color_hex(0x00FFFF);                       // VOLTS: cyan
+    if (auxMode == AUX_PEAK) {
+        btnText = "PEAK"; auxText = "PEAK:"; col = lv_palette_main(LV_PALETTE_AMBER);
+    } else if (auxMode == AUX_AVG) {
+        btnText = "AVG";  auxText = "AVG:";  col = lv_palette_main(LV_PALETTE_GREEN);
+    }
+    if (btn_peak != NULL && lbl_peak_btn != NULL) {
+        lv_label_set_text(lbl_peak_btn, btnText);
+        lv_obj_set_style_border_color(btn_peak, col, 0);
+        lv_obj_set_style_text_color(lbl_peak_btn, col, 0);
+    }
+    if (lbl_fwd_aux != NULL) lv_label_set_text_static(lbl_fwd_aux, auxText);
+    if (lbl_ref_aux != NULL) lv_label_set_text_static(lbl_ref_aux, auxText);
 }
