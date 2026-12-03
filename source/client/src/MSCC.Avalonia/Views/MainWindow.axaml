@@ -1769,45 +1769,12 @@
                   </ContentControl.ContentTemplate>
                 </ContentControl>
 
-                <!-- External WiFi SWR meter (WPF SwrMeterSettingsPanel port) -->
-                <Border Background="Transparent" BorderThickness="0" CornerRadius="4"
-                        Padding="10" Margin="0,12,0,0">
-                  <StackPanel Spacing="6">
-                    <TextBlock Text="SWR METER" Classes="mscc-face-heading" FontSize="13"/>
-                    <TextBlock Text="External WiFi SWR (HF/LF). When the servers run on this computer, MSCC turns the server's meter link on or off with this box and the readings come through the server. Otherwise the meter must send UDP to this computer. Profile follows Proficio/Geminus. Only one meter powered at a time. IP is filled in from the first packet."
-                               Foreground="{DynamicResource UiFaceMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
-                    <CheckBox Content="Enable external SWR meter" IsChecked="{Binding SwrEnabled}"
-                              FontSize="12" Foreground="{DynamicResource UiFaceMutedTextBrush}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="UDP listen port:" Width="110" VerticalAlignment="Center" FontSize="11"
-                                 Foreground="{DynamicResource UiFaceMutedTextBrush}"/>
-                      <TextBox Text="{Binding SwrUdpPortText}" Width="70" FontSize="11"/>
-                      <Button Content="Apply listen" Classes="mscc-bar mscc-nobar" Width="96" Height="24"
-                              Command="{Binding ApplySwrListenCommand}"/>
-                    </StackPanel>
-                    <Grid ColumnDefinitions="*,12,*">
-                      <StackPanel Grid.Column="0" Spacing="4">
-                        <TextBlock Text="HF (Proficio)" Classes="mscc-face-heading" FontSize="11"/>
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock Text="IP:" Width="24" VerticalAlignment="Center" FontSize="11"
-                                     Foreground="{DynamicResource UiFaceMutedTextBrush}"/>
-                          <TextBox Text="{Binding SwrHfIp}" Width="140" FontSize="11"
-                                   ToolTip.Tip="Filled in automatically. Used to reset the meter after an SWR fault."/>
-                        </StackPanel>
-                      </StackPanel>
-                      <StackPanel Grid.Column="2" Spacing="4">
-                        <TextBlock Text="LF (Geminus)" Classes="mscc-face-heading" FontSize="11"/>
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock Text="IP:" Width="24" VerticalAlignment="Center" FontSize="11"
-                                     Foreground="{DynamicResource UiFaceMutedTextBrush}"/>
-                          <TextBox Text="{Binding SwrLfIp}" Width="140" FontSize="11"
-                                   ToolTip.Tip="Filled in automatically. Used to reset the meter after an SWR fault."/>
-                        </StackPanel>
-                      </StackPanel>
-                    </Grid>
-                    <TextBlock Text="{Binding SwrStatusText}" FontSize="11" Foreground="{DynamicResource UiFaceTextBrush}" TextWrapping="Wrap"/>
-                  </StackPanel>
-                </Border>
+                <!-- SWR meter: no client setting. The server relays the meter (cmd-131). -->
+                <StackPanel Margin="0,12,0,0" Spacing="4">
+                  <TextBlock Text="SWR METER" Classes="mscc-face-heading" FontSize="13"/>
+                  <TextBlock Text="No setting here. Set the meter's UDP target to your network's broadcast address (for example 192.168.1.255) or to the PC that runs the servers, port 6999. The server passes the readings on to this client."
+                             Foreground="{DynamicResource UiFaceMutedTextBrush}" FontSize="11" TextWrapping="Wrap"/>
+                </StackPanel>
 
                 <TextBlock Text="TEMPS / STATUS" Classes="mscc-face-heading" Margin="0,12,0,0"/>
                 <TextBlock Text="{Binding ProficioTempText, StringFormat=Proficio: {0}}" FontSize="12" Foreground="{DynamicResource UiFaceMutedTextBrush}"/>
@@ -1920,8 +1887,9 @@
                     Classes.mscc-selected="{Binding ModeIsAm}"/>
             <Button Content="FM" Classes="mscc-bar" Command="{Binding SetModeCommand}" CommandParameter="FM"
                     Margin="2" MinHeight="28" HorizontalAlignment="Stretch"
+                    IsEnabled="False" ToolTip.ShowOnDisabled="True"
                     Classes.mscc-selected="{Binding ModeIsFm}"
-                    ToolTip.Tip="Narrow FM. Uncheck Simplex → VFO-B = A−100 kHz TX (split)."/>
+                    ToolTip.Tip="FM coming in a later release"/>
           </UniformGrid>
           <CheckBox Content="Simplex (no offset)"
                     IsChecked="{Binding FmSimplex}"

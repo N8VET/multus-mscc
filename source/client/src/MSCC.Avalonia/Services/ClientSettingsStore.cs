@@ -172,12 +172,6 @@ public sealed class ClientSettings
     public int WindowHeight { get; set; }
     public bool WindowMaximized { get; set; }
 
-    // External WiFi SWR meter (WPF SwrMeterSettings port)
-    public bool SwrEnabled { get; set; }
-    public int SwrUdpPort { get; set; } = 6999;
-    public string SwrHfIp { get; set; } = "";
-    public string SwrLfIp { get; set; } = "";
-
     // Per-radio S/W banks
     public SpectrumSwBank HfBank { get; set; } = SpectrumSwBank.CreateProficioDefaults();
     public SpectrumSwBank LfBank { get; set; } = SpectrumSwBank.CreateGeminusDefaults();
@@ -468,11 +462,6 @@ public static class ClientSettingsStore
             sb.AppendLine($"WINDOW_H={s.WindowHeight}");
             sb.AppendLine($"WINDOW_MAX={(s.WindowMaximized ? "1" : "0")}");
             sb.AppendLine();
-            sb.AppendLine("# External WiFi SWR meter");
-            sb.AppendLine($"SWR_ENABLE={(s.SwrEnabled ? "1" : "0")}");
-            sb.AppendLine($"SWR_UDP_PORT={Math.Clamp(s.SwrUdpPort, 1, 65535)}");
-            sb.AppendLine($"SWR_HF_IP={s.SwrHfIp}");
-            sb.AppendLine($"SWR_LF_IP={s.SwrLfIp}");
             sb.AppendLine($"PAN_RESOLUTION={ClampPanResolutionIndex(s.PanResolutionIndex)}");
             sb.AppendLine();
             sb.AppendLine("# Live S/W (active bank snapshot — for tools/compat)");
@@ -890,19 +879,7 @@ public static class ClientSettingsStore
                 if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float db))
                     s.DbCalRelative = Math.Clamp(db, -20f, 20f);
                 break;
-            case "SWR_ENABLE":
-                s.SwrEnabled = IsTruthy(val);
-                break;
-            case "SWR_UDP_PORT":
-                if (int.TryParse(val.TrimEnd(';'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int swrPort))
-                    s.SwrUdpPort = Math.Clamp(swrPort, 1, 65535);
-                break;
-            case "SWR_HF_IP":
-                s.SwrHfIp = val.TrimEnd(';').Trim();
-                break;
-            case "SWR_LF_IP":
-                s.SwrLfIp = val.TrimEnd(';').Trim();
-                break;
+            // SWR_ENABLE, SWR_UDP_PORT, SWR_HF_IP, SWR_LF_IP: old keys, ignored (the server relays the meter).
             case "SPECTRUM_SMOOTHING":
                 if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int sm))
                     s.SpectrumSmoothing = Math.Clamp(sm, 0, 100);
