@@ -14,13 +14,13 @@ releases stay there for roll-back). Put the `.deb` files in a folder on the Pi a
 | Package | Version | |
 |---|---|---|
 | `mscc` | 1.0.116 | required: servers (ms-sdr 3.227, recv 3.160, trans 3.167), PortAudio, MSCC Init, MSCC Volume, PSoC + Black Pill + keyer firmware and flash tools (window "Black Pill Firmware Update" since 1.0.85) |
-| `mscc-avalonia` | 1.8.0-2 | the graphical client for the Pi |
+| `mscc-avalonia` | 1.8.0-3 | the graphical client for the Pi |
 
 A Pi Zero 2 W package is not part of kit R12-02-0.
 
 ```bash
 cd /path/to/the/downloaded/debs
-sudo apt install -y ./mscc_1.0.116_arm64.deb ./mscc-avalonia_1.8.0-2_arm64.deb
+sudo apt install -y ./mscc_1.0.116_arm64.deb ./mscc-avalonia_1.8.0-3_arm64.deb
 ```
 
 **Pi Zero 2 W:** install `mscc_*+zero*_arm64.deb` instead of the normal package. Its one USB
