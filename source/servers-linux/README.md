@@ -4,7 +4,7 @@ This folder is the Ubuntu Desktop source. It is separate from the Pi source in `
 
 Shack does not build debs. Build on an Ubuntu machine.
 
-Ubuntu ms-sdr is 3.216. Pi ms-sdr is 3.227. Bringing those two numbers together is later work.
+Ubuntu ms-sdr is 3.217. Pi ms-sdr is 3.227. Bringing those two numbers together is later work.
 
 ## What lives here
 

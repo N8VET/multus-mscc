@@ -4,10 +4,16 @@ Currently shipped in this folder:
 
 | Package | Version |
 |---------|---------|
-| `mscc` (servers, PortAudio, MSCC Init, Volume, firmware, flash tools) | 1.0.115 |
-| `mscc-avalonia` (client) | 1.8.0-2 |
+| `mscc` (servers, PortAudio, MSCC Init, Volume, firmware, flash tools) | 1.0.117 |
+| `mscc-avalonia` (client) | 1.8.0-3 |
 
 The program version of the client is still 1.8.0. Older package files named in the history below are not in this folder.
+
+## R12-02-0 update -- mscc 1.0.117 / mscc-avalonia 1.8.0-3 -- 2026-12-03
+
+### Changed
+- Servers package mscc 1.0.117 with ms-sdr 3.217 (the WiFi SWR meter readings go to the client by default; two meters, HF and LF, by name or IP; a meter with no IP set is taken from any source), recv 3.158, trans 3.164.
+- Client package 1.8.0-3 with the SWR meter box removed (the meter is set on the meter itself: UDP target is the network's broadcast address, for example 192.168.1.255, or the PC that runs the servers, port 6999) and the FM button grayed out. The program version of the client is still 1.8.0.
 
 ## R12-02-0 — mscc 1.0.115 / mscc-avalonia 1.8.0-2 — 2026-12-02
 

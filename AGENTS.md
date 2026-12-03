@@ -20,7 +20,7 @@ The operator map is `README.md`. The long map is `.mscc-coord/MSCC-WHERE-THINGS-
 
 ## Versions and release flow
 
-Do not bump a version unless the order says so. Today: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.216**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. The kit number and the app version both live in `source/client/kit-versions.md`. That file feeds the kit README version table and the GitHub Release notes table.
+Do not bump a version unless the order says so. Today: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. The kit number and the app version both live in `source/client/kit-versions.md`. That file feeds the kit README version table and the GitHub Release notes table.
 
 Build in `source/`. Compiler output is git-ignored (`output/`, `publish/`, `bin/`, `obj/`). Copy a kit into `testing/windows`, `testing/amd64`, or `testing/arm64` and try it. When the test passes, clear `testing/` and put the current kit in the matching `releases/` folder and attach it to a GitHub Release. One current kit per flavor. MSCC kit `.exe` and `.deb` files are not committed. SWR meter `.bin` files under `releases/swr-meter-hf/` and `releases/swr-meter-lf/` are committed.
 

@@ -18,13 +18,13 @@ Prefer these two lines. `install-mscc.sh` is stale: it only installs the servers
 
 ```bash
 cd /path/to/this/folder
-sudo apt install -y ./mscc_1.0.115_amd64.deb
-sudo apt install -y ./mscc-avalonia_1.8.0-2_amd64.deb
+sudo apt install -y ./mscc_1.0.117_amd64.deb
+sudo apt install -y ./mscc-avalonia_1.8.0-3_amd64.deb
 ```
 
-`mscc_1.0.115_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
+`mscc_1.0.117_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
 
-`mscc-avalonia_1.8.0-2_amd64.deb` is the client. The program version stays 1.8.0.
+`mscc-avalonia_1.8.0-3_amd64.deb` is the client. The program version stays 1.8.0.
 
 If the old client is still installed:
 

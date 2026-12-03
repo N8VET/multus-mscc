@@ -22,7 +22,7 @@ Older root notes are parked in [`archive/docs/`](archive/docs/).
 |---|---|
 | [`source/client/`](source/client/) | Avalonia client. App **1.8.0**. Scripts in `source/client/build/`. |
 | [`source/servers-windows/`](source/servers-windows/) | Windows servers. Build drop is `output/` and is not in git. ms-sdr **3.220**. |
-| [`source/servers-linux/`](source/servers-linux/) | Ubuntu servers. ms-sdr **3.216**. From-source notes: [`INSTALL-UBUNTU.md`](INSTALL-UBUNTU.md). |
+| [`source/servers-linux/`](source/servers-linux/) | Ubuntu servers. ms-sdr **3.217**. From-source notes: [`INSTALL-UBUNTU.md`](INSTALL-UBUNTU.md). |
 | [`source/servers-rpi/`](source/servers-rpi/) | Pi servers. ms-sdr **3.227**. |
 | [`source/firmware/`](source/firmware/) | `radio-psoc`, `keyer`, `programmers`, `black-pill`, `utilities`. |
 | [`factory/`](factory/) | Factory calibration tables. |

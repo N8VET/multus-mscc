@@ -4,7 +4,7 @@ Map of Stew's repo `https://github.com/N8VET/multus-mscc.git`. Owner: Stew (N8VE
 
 Working rules: repo-root `CLAUDE.md` and `AGENTS.md` (if they differ, `CLAUDE.md` wins). Operator folder map: repo-root `README.md`. Old root docs are in `archive/docs/`. This page was rewritten by `.mscc-coord/reorg-06-docs.md`.
 
-Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.216**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
+Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
 
 ## Avalonia client
 
@@ -35,7 +35,7 @@ A Windows Avalonia brief ends with publish, then deploy, then Stew compiles `Ava
 | | |
 |---|---|
 | Source | `source/servers-linux/` (`ms-sdr`, `recv`, `trans`, `mscc-init`, packaging, init-files) |
-| ms-sdr | `VERSION_MINOR` 216 |
+| ms-sdr | `VERSION_MINOR` 217 |
 | From-source notes | `INSTALL-UBUNTU.md` |
 | Local install script | `source/servers-linux/build/install-local.sh` (not run on Shack) |
 | Package script | `source/servers-linux/packaging/mscc/build-deb.sh` |
@@ -130,11 +130,11 @@ Do not start these in a docs order. Each line has a priority.
 
 | Item | Priority |
 |---|---|
-| Port the Pi 3.227 two-meter SWR work and `TO_GUI=1` into the Windows and Ubuntu servers (Ron flagged this urgent) | Windows done (cmd-131). Ubuntu is cmd-132. |
+| Port the Pi 3.227 two-meter SWR work and `TO_GUI=1` into the Windows and Ubuntu servers (Ron flagged this urgent) | Done (cmd-131 Windows, cmd-132 Ubuntu) |
 | A utilities / offline kit (includes the VC++ redistributables) | Later |
 | Catch the LF SWR meter up to HF R4.2 | Done (cmd-130, cmd-131) |
 | Strip the Avalonia SWR settings | Done (cmd-130, cmd-131) |
-| Ubuntu ms-sdr 3.216 vs Pi 3.227 drift | Later |
+| Ubuntu ms-sdr 3.217 vs Pi 3.227 drift (the meter code is the same now; the rest is not compared) | Later |
 | The Pi `mscc-portaudio` packager path | Later |
 | Ubuntu `build-deb` still copying `mscc-init-gui` and `mscc-volume` from `source/servers-rpi/` | Later |
 | Pi packager reading an archived WPF payload | Done. `source/servers-rpi/mscc-deb/build-deb.sh` reads `source/firmware/`. A search of shell and PowerShell scripts under `source/` found no read of `archive/wpf/installer/windows/payload/`. |
