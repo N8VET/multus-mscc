@@ -86,6 +86,7 @@ Leave tracked unless a later order says otherwise:
 ## Wish list (later release)
 
 - [ ] Meter auto-broadcast: have the meter firmware default its UDP target to the network broadcast address so the operator does not have to type it. Wish list only. Not a show-stopper.
+- [ ] RADE digital voice (FreeDV Radio Autoencoder) in Avalonia: port Ron's WPF work from `w4mmp-ron/mscc-station` (read only). Ron's steps: WPF 12.6.0 / R12-06-0 (RADE V2 in Remote Digital, `mscc_rade.dll` C shim over librade, end of over on PTT release, Pi ms-sdr 3.232 foot switch end of over via `0xBC`), WPF 12.7.0 / R12-07-0 (FreeDV Reporter, qso.freedv.org), WPF 12.7.1 / R12-07-1 (V1 / V2 choice, V1 callsign sent and shown as heard, sync counter line). UI is a RADE voice tick box with a V1 / V2 box in the Remote window, plus a REPORTER button; no setup tab. Ship the RADE, Opus and freedv-backend licence texts with the DLL. Goal: Ohio to Virginia RADE sked with Ron at 100 W. Wish list only. Not a show-stopper.
 
 Other later items already listed in `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` (utilities / offline kit, Ubuntu vs Pi server drift, the Pi `mscc-portaudio` packager, Ubuntu `build-deb` still copying some files from the Pi tree, Ubuntu FM / session / cal tests, the client build stamp) stay there. Do not start them from a leftovers pass.
 
