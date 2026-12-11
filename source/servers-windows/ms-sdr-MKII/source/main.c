@@ -201,7 +201,7 @@ void signal_callback_handler(int signum) {
     //exit(signum);
 }
 
-/* Create %LocalAppData%\MSCC-Avalonia, then ...\server. Once per process. */
+/* Create %LocalAppData%\MSCC-AV, then ...\server. Once per process. */
 static void Ensure_config_dir(void) {
 
     static int done = 0;
@@ -243,7 +243,7 @@ char* My_getenv(char* myenv) {
     //fprintf("get_serial_number -> Get folder path \n");
     if (SUCCEEDED(hr)) {
         WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK, lpPath, -1, G_l_path, sizeof(G_l_path), NULL, NULL);
-        strcat(G_l_path, "/MSCC-Avalonia/server");
+        strcat(G_l_path, "/MSCC-AV/server");
         //printf("getenv: %s\n", G_l_path);
     }
     //$HOME = G_l_path;
