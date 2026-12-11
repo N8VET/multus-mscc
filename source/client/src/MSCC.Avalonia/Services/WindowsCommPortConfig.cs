@@ -16,7 +16,7 @@ public static class WindowsCommPortConfig
     public static readonly int[] BaudRates = { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
 
     /// <summary>
-    /// %LocalAppData%\MSCC-Avalonia\server, or MSCC_HOST_CONFIG_DIR when that variable is set.
+    /// %LocalAppData%\MSCC-AV\server, or MSCC_HOST_CONFIG_DIR when that variable is set.
     /// The override is for a save test only. Normal use leaves it unset.
     /// </summary>
     public static string ConfigDirectory
@@ -28,7 +28,7 @@ public static class WindowsCommPortConfig
                 return over;
             return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MSCC-Avalonia", "server");
+                ClientSettingsStore.AppFolderName, "server");
         }
     }
 

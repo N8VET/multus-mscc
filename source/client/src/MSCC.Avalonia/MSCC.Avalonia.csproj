@@ -4,9 +4,9 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MSCC.Avalonia</RootNamespace>
-    <AssemblyName>MSCC.Avalonia</AssemblyName>
+    <AssemblyName>MSCC-AV</AssemblyName>
     <Version>1.8.0</Version>
-    <Description>MSCC Avalonia — CQ memory, Remote Audio, legacy external keyer</Description>
+    <Description>MSCC-AV -- CQ memory, Remote Audio, legacy external keyer</Description>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>

@@ -5,7 +5,7 @@ namespace MSCC.Avalonia.Services;
 
 /// <summary>
 /// Per-band last-used frequency / mode / filters (client-only).
-/// VFO A: ~/.config/MSCC/mscc-lastused.ini (Windows: %LocalAppData%\MSCC-Avalonia\…)
+/// VFO A: ~/.config/MSCC/mscc-lastused.ini (Windows: %LocalAppData%\MSCC-AV\…)
 /// VFO B: mscc-lastused-vfob.ini
 /// Keys: 20M_FREQ, 20M_MODE, 20M_LOWCUT, … (exact KEY= match; no substring bugs).
 /// </summary>
@@ -27,7 +27,7 @@ public static class BandLastUsedStore
         {
             root = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MSCC-Avalonia");
+                ClientSettingsStore.AppFolderName);
         }
         else
         {
@@ -166,7 +166,7 @@ public static class BandLastUsedStore
     private static void WriteMap(string path, Dictionary<string, string> map)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("# MSCC Avalonia per-band last-used (client only)");
+        sb.AppendLine("# MSCC-AV per-band last-used (client only)");
         sb.AppendLine("# KEY=value  e.g. 20M_FREQ=14074000");
         foreach (var kv in map.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
             sb.AppendLine($"{kv.Key}={kv.Value}");

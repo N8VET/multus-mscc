@@ -1,5 +1,5 @@
-# Inbound Allow rules for MSCC Avalonia and the three Windows servers.
-# Developer-only. Not shipped. Pass -Folder C:\mscc-avalonia when the servers are not beside this script.
+# Inbound Allow rules for MSCC-AV and the three Windows servers.
+# Developer-only. Not shipped. Pass -Folder C:\mscc-av when the servers are not beside this script.
 # Run as Administrator. Does not self-elevate. Refuses before any rule change when not admin.
 # Default folder is the folder this script is in.
 
@@ -33,14 +33,14 @@ if ($profileNames.Count -eq 0) {
 }
 
 $programs = @(
-    "MSCC.Avalonia.exe",
+    "MSCC-AV.exe",
     "ms-sdr-MKII.exe",
     "mscc-recv.exe",
     "Mscc-trans.exe"
 )
 
 foreach ($exeName in $programs) {
-    $display = "MSCC-Avalonia $exeName ($Folder)"
+    $display = "MSCC-AV $exeName ($Folder)"
     $existing = @(Get-NetFirewallRule -DisplayName $display -ErrorAction SilentlyContinue)
     foreach ($rule in $existing) {
         Remove-NetFirewallRule -InputObject $rule

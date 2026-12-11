@@ -6,8 +6,8 @@ namespace MSCC.Avalonia.Services;
 
 /// <summary>
 /// Client-side sticky settings (INI-style key=value).
-/// Linux: ~/.config/MSCC/mscc-avalonia.ini
-/// Windows: %LocalAppData%\MSCC\mscc-avalonia.ini
+/// Linux: ~/.config/MSCC-AV/mscc-av.ini
+/// Windows: %LocalAppData%\MSCC-AV\mscc-av.ini
 ///
 /// Sections conceptually:
 ///   Connection, Radio model, VFO, Operate (audio/filters/CW/power/NB…),
@@ -207,6 +207,11 @@ public sealed record SpectrumSwBandLevelsDto(int Baseline, float WaterfallHighDb
 
 public static class ClientSettingsStore
 {
+    public const string AppFolderName = "MSCC-AV";
+    public const string LegacyAppFolderName = "MSCC-Avalonia";
+    public const string SettingsFileName = "mscc-av.ini";
+    public const string LegacySettingsFileName = "mscc-avalonia.ini";
+
     /// <summary>Base config folder: %LocalAppData% on Windows, $XDG_CONFIG_HOME or ~/.config on Linux.</summary>
     internal static string ConfigBase
     {
@@ -221,16 +226,16 @@ public static class ClientSettingsStore
     }
 
     /// <summary>
-    /// This client's own settings file (MSCC-Avalonia/mscc-avalonia.ini), separate from the
+    /// This client's own settings file (MSCC-AV/mscc-av.ini), separate from the
     /// mscc-ui client's MSCC/mscc-avalonia.ini so the two can be installed side by side.
     /// </summary>
-    public static string StorePath => Path.Combine(ConfigBase, "MSCC-Avalonia", "mscc-avalonia.ini");
+    public static string StorePath => Path.Combine(ConfigBase, AppFolderName, SettingsFileName);
 
     /// <summary>
     /// Ron 2026-11-05: read-only copy of the host's ~/.local/mscc/*.ini, made by the launcher
-    /// (/usr/bin/mscc-avalonia) at every start. This client never opens ~/.local/mscc itself.
+    /// (/usr/bin/mscc-av) at every start. This client never opens ~/.local/mscc itself.
     /// </summary>
-    public static string HostIniCopyDir => Path.Combine(ConfigBase, "MSCC-Avalonia", "host");
+    public static string HostIniCopyDir => Path.Combine(ConfigBase, AppFolderName, "host");
 
     /// <summary>The shared file used before this client had its own (mscc-ui client).</summary>
     private static string SharedStorePath => Path.Combine(ConfigBase, "MSCC", "mscc-avalonia.ini");
@@ -238,7 +243,7 @@ public static class ClientSettingsStore
     /// <summary>First start only, Linux: copy the shared settings so the operator keeps the current setup.</summary>
     private static void SeedFromSharedFileOnce(string path)
     {
-        // Windows uses MSCC-Avalonia only and does not read the shared folder.
+        // Windows uses MSCC-AV only and does not read the shared folder.
         if (OperatingSystem.IsWindows())
             return;
         try
@@ -257,6 +262,7 @@ public static class ClientSettingsStore
 
     public static ClientSettings Load()
     {
+        AppDataMigration.RunOnce();
         var s = new ClientSettings();
         string path = StorePath;
         SeedFromSharedFileOnce(path);
@@ -336,7 +342,7 @@ public static class ClientSettingsStore
                 Directory.CreateDirectory(dir);
 
             var sb = new StringBuilder();
-            sb.AppendLine("# MSCC Avalonia client settings");
+            sb.AppendLine("# MSCC-AV client settings");
             sb.AppendLine("# Connection");
             sb.AppendLine($"HOST={s.Host}");
             sb.AppendLine($"HOST_RECENT={string.Join(",", s.HostRecent ?? new List<string>())}");

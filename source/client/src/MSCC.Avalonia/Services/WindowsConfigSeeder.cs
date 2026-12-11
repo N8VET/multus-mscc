@@ -40,7 +40,7 @@ public static class WindowsConfigSeeder
     }
 
     /// <summary>
-    /// init-files beside MSCC.Avalonia.exe.
+    /// init-files beside MSCC-AV.exe.
     /// </summary>
     public static SeedResult SeedFromInstall(string configDirectory)
     {
@@ -146,7 +146,7 @@ public static class WindowsConfigSeeder
     private static SeedResult MissingSource()
     {
         var result = new SeedResult { SourceMissing = true };
-        BufferLog("init-files not found beside MSCC.Avalonia.exe");
+        BufferLog("init-files not found beside MSCC-AV.exe");
         LastResult = result;
         return result;
     }

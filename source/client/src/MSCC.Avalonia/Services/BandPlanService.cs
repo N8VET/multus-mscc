@@ -11,7 +11,7 @@ namespace MSCC.Avalonia.Services;
 /// </summary>
 public static class BandPlanService
 {
-    private const string AssetUri = "avares://MSCC.Avalonia/Assets/bandplan-us.csv";
+    private const string AssetUri = "avares://MSCC-AV/Assets/bandplan-us.csv";
 
     private static readonly object Gate = new();
     private static BandRow[]? _rows;

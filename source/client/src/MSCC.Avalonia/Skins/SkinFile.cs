@@ -11,7 +11,7 @@ public static class SkinFile
     private static readonly string[] BuiltInNames = { "Steel", "Classic", "Dark", "Olive" };
 
     public static string Folder =>
-        Path.Combine(ClientSettingsStore.ConfigBase, "MSCC-Avalonia", "skins");
+        Path.Combine(ClientSettingsStore.ConfigBase, ClientSettingsStore.AppFolderName, "skins");
 
     public static bool IsBuiltInName(string? name)
     {
@@ -500,7 +500,7 @@ public static class SkinFile
         int bl = skin.BacklightPercent ?? 100;
         var lines = new List<string>
         {
-            "# MSCC Avalonia skin",
+            "# MSCC-AV skin",
             "NAME=" + skin.Name.Trim(),
             "TAG=LowCPU",
             "FACE=" + Hex(skin.RoleFace),

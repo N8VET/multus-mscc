@@ -1,4 +1,4 @@
-# Copy calibration and host settings into the Avalonia folders.
+# Copy calibration and host settings into the MSCC-AV folders.
 # Developer-only. Not shipped. The in-app copy is
 # Avalonia/src/MSCC.Avalonia/Services/WindowsSettingsMigration.cs.
 # Keep $iniNames and $legacyNames in step with that class.
@@ -9,15 +9,15 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [string]$Source = $(Join-Path $env:LOCALAPPDATA "MSCC-NET9"),
-    [string]$Dest = $(Join-Path $env:LOCALAPPDATA "MSCC-Avalonia\server"),
+    [string]$Dest = $(Join-Path $env:LOCALAPPDATA "MSCC-AV\server"),
     [string]$LegacyAvaloniaDir = $(Join-Path $env:LOCALAPPDATA "MSCC"),
-    [string]$DestAvaloniaDir = $(Join-Path $env:LOCALAPPDATA "MSCC-Avalonia"),
+    [string]$DestAvaloniaDir = $(Join-Path $env:LOCALAPPDATA "MSCC-AV"),
     [switch]$ReplaceSeededDefaults
 )
 
 $ErrorActionPreference = "Stop"
 
-$blocked = @("ms-sdr-MKII", "mscc-recv", "Mscc-trans", "MSCC.Avalonia", "MSCC.Wpf")
+$blocked = @("ms-sdr-MKII", "mscc-recv", "Mscc-trans", "MSCC.Avalonia", "MSCC-AV", "MSCC.Wpf")
 $running = @(Get-Process -Name $blocked -ErrorAction SilentlyContinue)
 if ($running.Count -gt 0) {
     $names = ($running | ForEach-Object { "$($_.ProcessName) (pid $($_.Id))" }) -join ", "

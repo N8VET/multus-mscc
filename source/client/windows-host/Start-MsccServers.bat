@@ -3,7 +3,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 
 rem ============================================================
 rem  MSCC backend server launcher (no GUI client)
-rem  Location: same folder as the backend binaries (e.g. C:\mscc-avalonia)
+rem  Location: same folder as the backend binaries (e.g. C:\mscc-av)
 rem
 rem  Starts / stops only:
 rem    Mscc-trans.exe, mscc-recv.exe, ms-sdr-*.exe
@@ -20,7 +20,7 @@ rem    Start-MsccServers.bat legacy      PROFICIO-MKII=0 + restart backends
 rem    Start-MsccServers.bat mkii        PROFICIO-MKII=1 + restart backends
 rem    Start-MsccServers.bat keyer       Show current PROFICIO-MKII (no restart)
 rem
-rem  ms-sdr reads %%LocalAppData%%\MSCC-Avalonia\server\mscc.ini at process start.
+rem  ms-sdr reads %%LocalAppData%%\MSCC-AV\server\mscc.ini at process start.
 rem  Client GUI checkbox is sticky UI only when remote; this bat sets the host flag.
 rem  Aliases for start: silent, auto
 rem ============================================================
@@ -37,7 +37,7 @@ set "SDR_EXE=ms-sdr-MKII.exe"
 set "START_GAP=2"
 set "RUNHIDDEN=%~dp0runhidden.vbs"
 set "SILENT=0"
-set "MSCC_INI=%LOCALAPPDATA%\MSCC-Avalonia\server\mscc.ini"
+set "MSCC_INI=%LOCALAPPDATA%\MSCC-AV\server\mscc.ini"
 
 if not exist "%SERVER_ROOT%\" (
   echo ERROR: Folder not found: "%SERVER_ROOT%"
@@ -280,9 +280,9 @@ if not "%MKII_VAL%"=="0" if not "%MKII_VAL%"=="1" (
   echo ERROR: DoSetKeyer expects 0 or 1
   exit /b 1
 )
-if not exist "%LOCALAPPDATA%\MSCC-Avalonia\server" mkdir "%LOCALAPPDATA%\MSCC-Avalonia\server" 2>nul
+if not exist "%LOCALAPPDATA%\MSCC-AV\server" mkdir "%LOCALAPPDATA%\MSCC-AV\server" 2>nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$p = $env:LOCALAPPDATA + '\MSCC-Avalonia\server\mscc.ini'; $v = '%MKII_VAL%';" ^
+  "$p = $env:LOCALAPPDATA + '\MSCC-AV\server\mscc.ini'; $v = '%MKII_VAL%';" ^
   "if (Test-Path $p) { $t = [IO.File]::ReadAllText($p) } else { $t = '' };" ^
   "$t = [regex]::Replace($t, '(?im)^\s*\$\d+\.\d+\.\d+\.\d+;?\s*\r?\n?', '');" ^
   "$t = [regex]::Replace($t, '(?im)^\s*PROFICIO_MKII\s*=[^\r\n]*\r?\n?', '');" ^

@@ -153,6 +153,7 @@ internal static class LocalServerLauncher
             AppContext.BaseDirectory.TrimEnd('/', '\\'),
             "/opt/mscc-ui",
             "/opt/mscc-avalonia",
+            "/opt/mscc-av",
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "mscc-ui"),
         };
         if (!psi.Environment.TryGetValue("LD_LIBRARY_PATH", out string? cur) || string.IsNullOrEmpty(cur))

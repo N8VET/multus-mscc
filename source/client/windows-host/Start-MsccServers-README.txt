@@ -1,8 +1,8 @@
-MSCC Avalonia backend server launcher
+MSCC-AV backend server launcher
 ======================================
 
-These scripts live in the same folder as the server exes (C:\mscc-avalonia).
-Launch Servers in the Avalonia window only runs while that window is open.
+These scripts live in the same folder as the server exes (C:\mscc-av).
+Launch Servers in the MSCC-AV window only runs while that window is open.
 A radio PC that serves remote clients needs this headless start instead.
 
 Start-MsccServers.bat
@@ -22,6 +22,6 @@ Install-MsccServers-AtBoot.bat
   Double-click to install. Commands: remove, status.
 
 Settings folder
-  %LocalAppData%\MSCC-Avalonia\server
+  %LocalAppData%\MSCC-AV\server
   ms-sdr reads mscc.ini there when the process starts.
 These scripts start and stop the three server programs in this folder.

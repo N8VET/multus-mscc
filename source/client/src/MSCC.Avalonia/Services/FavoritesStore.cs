@@ -5,7 +5,7 @@ namespace MSCC.Avalonia.Services;
 /// <summary>
 /// Client-only favorites (never sent to ms-sdr as a blob).
 /// Linux: ~/.config/MSCC/mscc-favorites.ini
-/// Windows: %LocalAppData%\MSCC-Avalonia\mscc-favorites.ini
+/// Windows: %LocalAppData%\MSCC-AV\mscc-favorites.ini
 /// </summary>
 public static class FavoritesStore
 {
@@ -20,7 +20,7 @@ public static class FavoritesStore
             {
                 root = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "MSCC-Avalonia");
+                    ClientSettingsStore.AppFolderName);
             }
             else
             {
@@ -91,7 +91,7 @@ public static class FavoritesStore
 
             var lines = new List<string>
             {
-                "# MSCC Avalonia client-side favorites (not sent to ms-sdr)",
+                "# MSCC-AV client-side favorites (not sent to ms-sdr)",
                 "# NAME|BAND|FREQ_HZ|MODE|LOWCUT_IDX|HIGHCUT_IDX|CWFILTER_IDX|VFO"
             };
 

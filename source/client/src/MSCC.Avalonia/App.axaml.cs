@@ -19,6 +19,7 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        AppDataMigration.RunOnce();
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             if (OperatingSystem.IsWindows())
@@ -28,7 +29,7 @@ public partial class App : Application
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 var holder = new Window
                 {
-                    Title = "MSCC Avalonia",
+                    Title = "MSCC-AV",
                     Width = 1,
                     Height = 1,
                     Opacity = 0,
@@ -115,8 +116,8 @@ public partial class App : Application
             {
                 asked = true;
                 var answer = await MsccDialog.YesNoAsync(
-                    "Found existing MSCC settings and calibration on this PC. Copy them to MSCC Avalonia so you do not have to recalibrate?",
-                    "MSCC Avalonia").ConfigureAwait(true);
+                    "Found existing MSCC settings and calibration on this PC. Copy them to MSCC-AV so you do not have to recalibrate?",
+                    "MSCC-AV").ConfigureAwait(true);
 
                 WindowsSettingsMigration.Result? copy = null;
                 if (answer == MsccDialog.Result.Yes)
@@ -132,8 +133,8 @@ public partial class App : Application
                             ? $" {copy.Errors.Count - 1} more files also failed."
                             : "";
                         await MsccDialog.AlertAsync(
-                            $"Could not copy {copy.Errors[0].FileName}.{more} MSCC Avalonia will continue with defaults for what is missing.",
-                            "MSCC Avalonia").ConfigureAwait(true);
+                            $"Could not copy {copy.Errors[0].FileName}.{more} MSCC-AV will continue with defaults for what is missing.",
+                            "MSCC-AV").ConfigureAwait(true);
                     }
                 }
 

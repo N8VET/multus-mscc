@@ -1,4 +1,4 @@
-"""Generate printable MSCC Avalonia control/tab checklist Word document."""
+"""Generate printable MSCC-AV control/tab checklist Word document."""
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -76,7 +76,7 @@ def add_blank_notes(n=3):
 # Title
 t = doc.add_paragraph()
 t.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = t.add_run("MSCC Avalonia — Control & Tab Checklist")
+r = t.add_run("MSCC-AV — Control & Tab Checklist")
 set_run_font(r, size=18, bold=True)
 
 sub = doc.add_paragraph()
@@ -473,7 +473,7 @@ add_blank_notes(2)
 
 add_heading_custom("18. Global / cross-cutting", 1)
 for t, s, n in [
-    ("Linux config paths (~/.config or ~/.local)", "PARTIAL", "Logs under MSCC-Avalonia"),
+    ("Linux config paths (~/.config or ~/.local)", "PARTIAL", "Logs under MSCC-AV"),
     ("MSCC_Client.ini parity with WPF", "TODO", ""),
     ("Single-instance mutex", "TODO", ""),
     ("Window size/position restore", "TODO", ""),
@@ -483,7 +483,7 @@ for t, s, n in [
     ("Keep-alive lost dialog / Continue", "PARTIAL", "Status line only now"),
     (".deb package + desktop menu", "TODO", ""),
     ("Self-contained vs framework-dependent publish", "PARTIAL", "Both exist; document one"),
-    ("Windows Avalonia same binary later", "TODO", "Long-term unify"),
+    ("Windows MSCC-AV same binary later", "TODO", "Long-term unify"),
 ]:
     add_check(t, s, n)
 add_para("Global notes:", bold=True)
@@ -543,12 +543,12 @@ for t, s, n in [
 end = doc.add_paragraph()
 end.alignment = WD_ALIGN_PARAGRAPH.CENTER
 r = end.add_run(
-    "— End of checklist · Avalonia Migration / MSCC · Keep with printouts of WPF main tab for reference —"
+    "— End of checklist · MSCC-AV / MSCC · Keep with printouts of WPF main tab for reference —"
 )
 set_run_font(r, size=8, color=(100, 100, 100))
 
 out = Path(
-    r"C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration\MSCC-Avalonia-Control-Checklist.docx"
+    r"C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration\MSCC-AV-Control-Checklist.docx"
 )
 doc.save(out)
 print("Wrote", out)

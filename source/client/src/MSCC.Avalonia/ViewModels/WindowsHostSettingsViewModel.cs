@@ -23,7 +23,7 @@ public partial class WindowsHostSettingsViewModel : ViewModelBase
 {
     private const string NotDetectedSuffix = " (not detected)";
     private const string SavedStatus = "Saved. Disconnect, then Connect to apply.";
-    private const string FailedStatus = "Save failed. Check %LocalAppData%\\MSCC-Avalonia\\server permissions.";
+    private const string FailedStatus = "Save failed. Check %LocalAppData%\\" + ClientSettingsStore.AppFolderName + "\\server permissions.";
 
     private int _suppress;
     private WindowsCommPortConfig.Settings _comm = new();
@@ -53,7 +53,7 @@ public partial class WindowsHostSettingsViewModel : ViewModelBase
     public static string? ConfigSeedWarning(bool sourceMissing, bool msccIniExists)
     {
         if (sourceMissing)
-            return "init-files not found beside MSCC.Avalonia.exe";
+            return "init-files not found beside MSCC-AV.exe";
         if (!msccIniExists)
             return "mscc.ini missing (seeding failed; see the log)";
         return null;
@@ -173,6 +173,9 @@ public partial class WindowsHostSettingsViewModel : ViewModelBase
             File.Exists(msccIni));
         if (seedWarning != null)
             status.Warnings.Add(seedWarning);
+
+        foreach (string copyWarning in AppDataMigration.SetupWarnings)
+            status.Warnings.Add(copyWarning);
 
         return status;
     }

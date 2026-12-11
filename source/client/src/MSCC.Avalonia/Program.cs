@@ -1,4 +1,4 @@
-﻿using Avalonia;
+using Avalonia;
 using System;
 
 namespace MSCC.Avalonia;
@@ -16,7 +16,7 @@ sealed class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            .With(new X11PlatformOptions { WmClass = "mscc-avalonia" })
+            .With(new X11PlatformOptions { WmClass = "mscc-av" })
 #if DEBUG
             .WithDeveloperTools()
 #endif

@@ -182,7 +182,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         string logDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MSCC-Avalonia", "logs");
+            ClientSettingsStore.AppFolderName, "logs");
         DebugMonitor.Initialize(logDir);
         LogDirectory = logDir;
         LogFilePath = Path.Combine(logDir, "mscc.log");
@@ -203,7 +203,24 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ModeText = "";
         NotifyModeFlags();
         NotifyBandFlags();
-        AppendLog($"MSCC Avalonia {AppVersion}");
+        AppendLog($"MSCC-AV {AppVersion}");
+        var migratedLines = AppDataMigration.TakePendingLog();
+        if (migratedLines.Count > 0)
+        {
+            DebugMonitor.LogMessage -= OnDebugLogMessage;
+            try
+            {
+                foreach (string migrated in migratedLines)
+                    DebugMonitor.MonitorTextBoxText(migrated);
+            }
+            finally
+            {
+                DebugMonitor.LogMessage += OnDebugLogMessage;
+            }
+
+            foreach (string migrated in migratedLines)
+                AppendLog(migrated);
+        }
         AppendLog("PTT = TX (voice modes); TUN = TUNE + carrier. S/W opens pan settings.");
         AppendLog($"Log: {LogFilePath}");
         CwPitchLabel = CwPitchOptions[Math.Clamp(CwPitchIndex, 0, CwPitchOptions.Count - 1)];
@@ -1284,7 +1301,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             string fw = FirmwareText ?? "—";
             string block = FirmwareBlockSuffix(fw);
-            string title = $"MSCC Avalonia   ·   MSCC: {ClientVersionText}   Core: {CoreVersionText}   FW: {fw}";
+            string title = $"MSCC-AV   ·   MSCC: {ClientVersionText}   Core: {CoreVersionText}   FW: {fw}";
             return string.IsNullOrEmpty(block) ? title : $"{title}   {block}";
         }
     }
@@ -2107,7 +2124,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     {
                         AppendLog("Launch: servers not found");
                         await MsccDialog.AlertAsync(
-                            "ms-sdr, mscc-recv and Mscc-trans were not found beside MSCC.Avalonia.exe.")
+                            "ms-sdr, mscc-recv and Mscc-trans were not found beside MSCC-AV.exe.")
                             .ConfigureAwait(true);
                         StatusText = "Servers not found.";
                         return;
@@ -2120,7 +2137,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     {
                         string msg = "A Windows component the radio servers need is missing: "
                             + string.Join(", ", missingRuntime)
-                            + ". Reinstall MSCC Avalonia.";
+                            + ". Reinstall MSCC-AV.";
                         AppendLog(msg);
                         await MsccDialog.AlertAsync(msg).ConfigureAwait(true);
                         launchSubsystems = false;
@@ -2217,7 +2234,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         string msg = exited.Value.Name
             + " exited (code " + exited.Value.ExitCode + ")"
             + dll
-            + ". Logs: %LocalAppData%\\MSCC-Avalonia\\server\\logs";
+            + ". Logs: %LocalAppData%\\" + ClientSettingsStore.AppFolderName + "\\server\\logs";
         AppendLog(msg);
         await MsccDialog.AlertAsync(msg).ConfigureAwait(true);
     }
@@ -2505,7 +2522,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         string log = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MSCC-Avalonia", "logs", "mscc-launch.log");
+            ClientSettingsStore.AppFolderName, "logs", "mscc-launch.log");
         try { LocalServerLauncher.StartDetachedStop(log); }
         catch { /* still mark not-ours so we don't double-stop */ }
         AppendLog("Launch: close - mscc stop started (log: " + log + ")");

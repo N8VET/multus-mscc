@@ -1,9 +1,9 @@
 namespace MSCC.Avalonia.Services;
 
 /// <summary>
-/// First-launch copy of existing settings into the Avalonia folders.
+/// First-launch copy of existing settings into the MSCC-AV folders.
 /// Copy only: never overwrites a destination file and never changes the source.
-/// The file list stays in step with Avalonia/tools/Import-FromMsccNet9.ps1.
+/// The file list stays in step with the MSCC-AV tools/Import-FromMsccNet9.ps1.
 /// </summary>
 public static class WindowsSettingsMigration
 {
@@ -13,7 +13,7 @@ public static class WindowsSettingsMigration
     /// <summary>Folder name of the previous install's client config. This class is the only place that names it.</summary>
     private const string LegacyClientFolderName = "MSCC";
 
-    /// <summary>Same 26 names as $iniNames in Avalonia/tools/Import-FromMsccNet9.ps1.</summary>
+    /// <summary>Same 26 names as $iniNames in the MSCC-AV tools/Import-FromMsccNet9.ps1.</summary>
     public static readonly string[] ServerIniNames =
     {
         "amp-cal-status.ini",
@@ -44,7 +44,7 @@ public static class WindowsSettingsMigration
         "remote-mic.ini",
     };
 
-    /// <summary>Same three names as $legacyNames in Avalonia/tools/Import-FromMsccNet9.ps1.</summary>
+    /// <summary>Same three names as $legacyNames in the MSCC-AV tools/Import-FromMsccNet9.ps1.</summary>
     public static readonly string[] ClientFileNames =
     {
         "mscc-favorites.ini",

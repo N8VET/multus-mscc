@@ -120,7 +120,7 @@
       <GradientStop Offset="0.6" Color="#00000000"/>
       <GradientStop Offset="1"   Color="#59000000"/>
     </RadialGradientBrush>
-    <ImageBrush x:Key="UiFaceTextureBrush" Source="avares://MSCC.Avalonia/Assets/face-brushed.png"
+    <ImageBrush x:Key="UiFaceTextureBrush" Source="avares://MSCC-AV/Assets/face-brushed.png"
                 TileMode="Tile" Stretch="None" DestinationRect="0,0,256,256" Opacity="0.55"/>
     <SolidColorBrush x:Key="UiFaceTextBrush" Color="#FFEEF2F6"/>
     <SolidColorBrush x:Key="UiFaceHeadingBrush" Color="#FFEEF2F6"/>
