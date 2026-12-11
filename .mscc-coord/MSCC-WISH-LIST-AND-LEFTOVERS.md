@@ -28,7 +28,7 @@ Files that are still wrong (verified in the tree):
 
 ### Software versions addendum
 
-- [ ] `docs/manuals/MSCC-Software-Versions-Addendum.md` (and the PDF if that is rebuilt from it) is still titled **Release R12-01-1**, dated 2026-12-01, and points at Ron's `w4mmp-ron/mscc-station` releases. It lists Windows ms-sdr **3.219**, Ubuntu ms-sdr **3.215** (not 3.216), WPF 12.1.1, and no Avalonia kit. Update it to the current kit (R12-03-0 once that release is cut) and to the current numbers in `source/client/kit-versions.md`.
+- [ ] `docs/manuals/MSCC-Software-Versions-Addendum.md` (and the PDF if that is rebuilt from it) is still titled **Release R12-01-1**, dated 2026-12-01, and points at Ron's `w4mmp-ron/mscc-station` releases. It lists Windows ms-sdr **3.219**, Ubuntu ms-sdr **3.215** (not 3.216), WPF 12.1.1, and no MSCC-AV kit. Update it to the current kit (R12-03-0 once that release is cut) and to the current numbers in `source/client/kit-versions.md`.
 
 ### Empty LF R4.1 folder
 
@@ -50,8 +50,8 @@ Files that are still wrong (verified in the tree):
 
 ### Other stale release-folder docs (found while checking)
 
-- [ ] `releases/windows-avalonia/README.md` still says the current file is `mscc-avalonia-1.8.0-install.exe`. After R12-03-0 it should name `mscc-avalonia-R12-03-0-install.exe`.
-- [ ] `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` Ubuntu section still says `kit-versions.md` records Ubuntu servers as `mscc 1.0.102` and `mscc-avalonia 1.7.08`. The Pi section still says "Pi servers are none shipped yet." Both are wrong today (`mscc` 1.0.117 / 1.0.116 and `mscc-avalonia` 1.8.0-3).
+- [ ] `releases/windows-mscc-av/README.md` still says the current file is `mscc-avalonia-1.8.0-install.exe`. After R12-03-0 it should name `mscc-avalonia-R12-03-0-install.exe` (renamed mscc-av from the next kit).
+- [ ] `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` Ubuntu section still says `kit-versions.md` records Ubuntu servers as `mscc 1.0.102` and `mscc-av 1.7.08`. The Pi section still says "Pi servers are none shipped yet." Both are wrong today (`mscc` 1.0.117 / 1.0.116 and `mscc-avalonia` 1.8.0-3).
 
 ### Remote mic hostname retry
 
@@ -86,7 +86,7 @@ Leave tracked unless a later order says otherwise:
 ## Wish list (later release)
 
 - [ ] Meter auto-broadcast: have the meter firmware default its UDP target to the network broadcast address so the operator does not have to type it. Wish list only. Not a show-stopper.
-- [ ] RADE digital voice (FreeDV Radio Autoencoder) in Avalonia: port Ron's WPF work from `w4mmp-ron/mscc-station` (read only). Ron's steps: WPF 12.6.0 / R12-06-0 (RADE V2 in Remote Digital, `mscc_rade.dll` C shim over librade, end of over on PTT release, Pi ms-sdr 3.232 foot switch end of over via `0xBC`), WPF 12.7.0 / R12-07-0 (FreeDV Reporter, qso.freedv.org), WPF 12.7.1 / R12-07-1 (V1 / V2 choice, V1 callsign sent and shown as heard, sync counter line). UI is a RADE voice tick box with a V1 / V2 box in the Remote window, plus a REPORTER button; no setup tab. Ship the RADE, Opus and freedv-backend licence texts with the DLL. Goal: Ohio to Virginia RADE sked with Ron at 100 W. Wish list only. Not a show-stopper.
+- [ ] RADE digital voice (FreeDV Radio Autoencoder) in MSCC-AV: port Ron's WPF work from `w4mmp-ron/mscc-station` (read only). Ron's steps: WPF 12.6.0 / R12-06-0 (RADE V2 in Remote Digital, `mscc_rade.dll` C shim over librade, end of over on PTT release, Pi ms-sdr 3.232 foot switch end of over via `0xBC`), WPF 12.7.0 / R12-07-0 (FreeDV Reporter, qso.freedv.org), WPF 12.7.1 / R12-07-1 (V1 / V2 choice, V1 callsign sent and shown as heard, sync counter line). UI is a RADE voice tick box with a V1 / V2 box in the Remote window, plus a REPORTER button; no setup tab. Ship the RADE, Opus and freedv-backend licence texts with the DLL. Goal: Ohio to Virginia RADE sked with Ron at 100 W. Wish list only. Not a show-stopper.
 
 Other later items already listed in `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` (utilities / offline kit, Ubuntu vs Pi server drift, the Pi `mscc-portaudio` packager, Ubuntu `build-deb` still copying some files from the Pi tree, Ubuntu FM / session / cal tests, the client build stamp) stay there. Do not start them from a leftovers pass.
 

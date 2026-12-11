@@ -14,7 +14,7 @@ releases stay there for roll-back). Put the `.deb` files in a folder on the Pi a
 | Package | Version | |
 |---|---|---|
 | `mscc` | 1.0.116 | required: servers (ms-sdr 3.227, recv 3.160, trans 3.167), PortAudio, MSCC Init, MSCC Volume, PSoC + Black Pill + keyer firmware and flash tools (window "Black Pill Firmware Update" since 1.0.85) |
-| `mscc-avalonia` | 1.8.0-3 | the graphical client for the Pi |
+| `mscc-avalonia` | 1.8.0-3 | the graphical client for the Pi (renamed mscc-av from the next kit) |
 
 A Pi Zero 2 W package is not part of kit R12-02-0.
 

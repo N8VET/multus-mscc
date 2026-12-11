@@ -2,7 +2,7 @@
 
 ## Copy
 
-Overwrite `~/mscc-avalonia` with:
+Overwrite `~/mscc-av` with:
 
 `source/client/publish/linux-arm64` (from `build/publish-linux-arm64.ps1`)
 
@@ -10,9 +10,9 @@ Overwrite `~/mscc-avalonia` with:
 
 ```bash
 mscc start
-cd ~/mscc-avalonia
-chmod +x MSCC.Avalonia
-./MSCC.Avalonia
+cd ~/mscc-av
+chmod +x MSCC-AV
+./MSCC-AV
 ```
 
 ## What should look like Windows

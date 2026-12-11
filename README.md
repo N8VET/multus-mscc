@@ -1,6 +1,6 @@
 # MSCC — Stew's station repo
 
-Multus SDR control software: Avalonia client, Windows / Ubuntu / Pi servers, PSoC and keyer firmware, flash tools, and the HF and LF SWR meters.
+Multus SDR control software: MSCC-AV, Windows / Ubuntu / Pi servers, PSoC and keyer firmware, flash tools, and the HF and LF SWR meters.
 
 | | |
 |---|---|
@@ -20,7 +20,7 @@ Older root notes are parked in [`archive/docs/`](archive/docs/).
 
 | Path | What it is |
 |---|---|
-| [`source/client/`](source/client/) | Avalonia client. App **1.8.0**. Scripts in `source/client/build/`. |
+| [`source/client/`](source/client/) | MSCC-AV. App **1.8.0**. Scripts in `source/client/build/`. |
 | [`source/servers-windows/`](source/servers-windows/) | Windows servers. Build drop is `output/` and is not in git. ms-sdr **3.220**. |
 | [`source/servers-linux/`](source/servers-linux/) | Ubuntu servers. ms-sdr **3.217**. From-source notes: [`INSTALL-UBUNTU.md`](INSTALL-UBUNTU.md). |
 | [`source/servers-rpi/`](source/servers-rpi/) | Pi servers. ms-sdr **3.227**. |
@@ -53,7 +53,7 @@ Ron owns the live WPF client in his repo and in `C:\mscc-net9`. This repo keeps 
 
 | Computer | Start here |
 |---|---|
-| Windows Avalonia | [`releases/windows-avalonia/`](releases/windows-avalonia/) |
+| Windows MSCC-AV | [`releases/windows-mscc-av/`](releases/windows-mscc-av/) |
 | Ubuntu | [`releases/ubuntu-amd64/INSTALL.md`](releases/ubuntu-amd64/INSTALL.md) |
 | Raspberry Pi | [`releases/pi-arm64/INSTALL.md`](releases/pi-arm64/INSTALL.md) |
 | Guides | [`docs/manuals/README.md`](docs/manuals/README.md) |

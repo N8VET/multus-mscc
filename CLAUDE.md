@@ -10,7 +10,7 @@ Old root docs from before this rewrite are in `archive/docs/`. The order that wr
 
 Stew, in this repo:
 
-- Avalonia client: `source/client/`
+- MSCC-AV: `source/client/`
 - Windows servers: `source/servers-windows/`
 - Ubuntu servers: `source/servers-linux/`
 - Pi servers: `source/servers-rpi/`
@@ -24,7 +24,7 @@ Ron owns the live WPF client, in `mscc-station` and `C:\mscc-net9`. A snapshot s
 
 | Path | What it is |
 |---|---|
-| `source/client/` | Avalonia client |
+| `source/client/` | MSCC-AV |
 | `source/servers-windows/` | Windows servers. `output/` is git-ignored |
 | `source/servers-linux/` | Ubuntu servers |
 | `source/servers-rpi/` | Pi servers |
@@ -47,7 +47,7 @@ Do not bump a version unless the order says so. Today, read from the tree:
 - Windows ms-sdr `VERSION_MINOR` **220** in `source/servers-windows/ms-sdr-MKII/source/version.h`
 - Ubuntu ms-sdr **217** in `source/servers-linux/ms-sdr/source/version.h`
 - Pi ms-sdr **227** in `source/servers-rpi/ms-sdr-linux/source/version.h`
-- Avalonia app **1.8.0**
+- MSCC-AV app **1.8.0**
 - Kit **R12-02-0**
 
 The kit number is separate from the app version. Both are in `source/client/kit-versions.md`. That file is the source of the kit README version table (GUI, Windows servers, Pi servers, Ubuntu servers, PSoC firmware, keyer firmware) and of the GitHub Release notes table.
@@ -66,13 +66,13 @@ MSCC kit `.exe` and `.deb` files are not committed. SWR meter `.bin` files under
 - After a Build order: write the report file, commit it, and reply with only the hash and the path.
 - STOP notes up front. Plain definite wording. Printable checklists.
 - Shack is the radio PC: never run servers or kit executables, never Connect.
-- Never touch `C:\mscc-net9`, `C:\mscc-avalonia`, or the real `%LocalAppData%`.
+- Never touch `C:\mscc-net9`, the retired `C:\mscc-avalonia`, or the real `%LocalAppData%`. `C:\mscc-av` is written only by deploy-to-working-folder.ps1 when an order says so.
 - Never run `Initialize.bat`.
 - Never commit `bin/`, `obj/`, `publish/`, or kit binaries.
 - 192.168.x.x addresses may stay visible. Every other real IP is written `x.x.x.NNN` (the last octet is kept). 127.0.0.1, ::1, and 0.0.0.0 may stay. Version numbers that look like IPs are not IPs; leave them.
 - PSoC and Keil firmware builds only on Shack.
 - stew-HP `.deb` work ends with `pkexec apt install` and a version check.
-- Avalonia Windows briefs end with publish, then deploy, then Stew compiles `Avalonia.aip`.
+- MSCC-AV Windows briefs end with publish, then deploy, then Stew compiles `Avalonia.aip`.
 - No new protocol commands without Stew's OK.
 
 ## Later items

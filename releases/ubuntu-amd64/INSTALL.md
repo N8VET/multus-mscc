@@ -24,7 +24,7 @@ sudo apt install -y ./mscc-avalonia_1.8.0-3_amd64.deb
 
 `mscc_1.0.117_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
 
-`mscc-avalonia_1.8.0-3_amd64.deb` is the client. The program version stays 1.8.0.
+`mscc-avalonia_1.8.0-3_amd64.deb` is the client (renamed mscc-av from the next kit). The program version stays 1.8.0.
 
 If the old client is still installed:
 
@@ -38,7 +38,7 @@ For the version list, see the Software Versions Addendum.
 
 1. **MSCC Init** — this PC's speaker and mic. Digi stays VirtualA / VirtualB.monitor.
 2. **MSCC Start**
-3. **MSCC Avalonia** — Connect `127.0.0.1` port **8888**
+3. **MSCC-AV** — Connect `127.0.0.1` port **8888**
 
 Everyday: `mscc start` / `mscc status` / `mscc stop`.
 
@@ -46,10 +46,10 @@ Everyday: `mscc start` / `mscc status` / `mscc stop`.
 
 Local (radio on this PC): Input `VirtualA.monitor`, Output `VirtualB`.
 
-Remote Digital (MSCC Avalonia to a Pi): set WSJT-X Output to the device chosen as the Digital mic in Remote Audio (Stew used `VirtualB_TX`). The wrong output keys the radio with no signal.
+Remote Digital (MSCC-AV to a Pi): set WSJT-X Output to the device chosen as the Digital mic in Remote Audio (Stew used `VirtualB_TX`). The wrong output keys the radio with no signal.
 
 Firmware: BOOT jumper, Morse LOADER, then menu **Firmware Upload** (or `psoc-bootloader file.cyacd`). **Load File** opens `/usr/share/mscc/firmware/<radio>/`.
 
-Calibration: factory tables ship in `/usr/share/mscc/factory/`. After calibrating, press **Save settings** in MSCC Avalonia. The server keeps that radio's calibration under `~/.local/mscc/cal/<line>/`.
+Calibration: factory tables ship in `/usr/share/mscc/factory/`. After calibrating, press **Save settings** in MSCC-AV. The server keeps that radio's calibration under `~/.local/mscc/cal/<line>/`.
 
 What changed: [`CHANGELOG.md`](CHANGELOG.md). Problem reports: https://multussdr.groups.io/g/main/topics

@@ -4,9 +4,9 @@ Map of Stew's repo `https://github.com/N8VET/multus-mscc.git`. Owner: Stew (N8VE
 
 Working rules: repo-root `CLAUDE.md` and `AGENTS.md` (if they differ, `CLAUDE.md` wins). Operator folder map: repo-root `README.md`. Old root docs are in `archive/docs/`. This page was rewritten by `.mscc-coord/reorg-06-docs.md`.
 
-Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, Avalonia app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
+Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, MSCC-AV app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
 
-## Avalonia client
+## MSCC-AV
 
 | | |
 |---|---|
@@ -15,11 +15,11 @@ Versions today, from the tree and from `source/client/kit-versions.md`: Windows 
 | Kit number | `R12-02-0` in `source/client/kit-versions.md` |
 | Windows publish | `source/client/build/publish-win-x64.ps1` writes `source/client/publish/` (git-ignored) |
 | Deploy script | `source/client/build/deploy-to-working-folder.ps1` |
-| Installer project | `source/client/Avalonia.aip`, staged by `source/client/build/stage-avalonia-installer.ps1` into `source/client/installer-stage/` (git-ignored) |
-| Linux UI package | `source/client/build/build-mscc-avalonia-deb.ps1` copies a test `.deb` to `testing/arm64/` or `testing/amd64/` |
+| Installer project | `source/client/Avalonia.aip`, staged by `source/client/build/stage-mscc-av-installer.ps1` into `source/client/installer-stage/` (git-ignored) |
+| Linux UI package | `source/client/build/build-mscc-av-deb.ps1` copies a test `.deb` to `testing/arm64/` or `testing/amd64/` |
 | On-machine UI prefix | `/opt/mscc-ui/` on Linux. That path is on the computer, not a folder in this repo. |
 
-A Windows Avalonia brief ends with publish, then deploy, then Stew compiles `Avalonia.aip`. Shack does not run the client, the servers, or Connect unless a later order says to.
+A Windows MSCC-AV brief ends with publish, then deploy, then Stew compiles `Avalonia.aip`. Shack does not run the client, the servers, or Connect unless a later order says to.
 
 ## Windows servers
 
@@ -27,7 +27,7 @@ A Windows Avalonia brief ends with publish, then deploy, then Stew compiles `Ava
 |---|---|
 | Source | `source/servers-windows/ms-sdr-MKII/`, `SDRcore-recv/`, `SDRcore-trans/`, plus `mscc-init/`, `mscc-remote-audio/`, `init-files/` |
 | Build | Visual Studio, configuration **MFC**, platform **Win32**. ms-sdr `VERSION_MINOR` is 220. |
-| Drop | `source/servers-windows/output/`. Git-ignored. This is the official Windows server drop. Avalonia deploy reads it. |
+| Drop | `source/servers-windows/output/`. Git-ignored. This is the official Windows server drop. MSCC-AV deploy reads it. |
 | Not the drop | In-tree `Release/bin/` copies under the server trees are leftovers. They are ignored. |
 
 ## Ubuntu servers
@@ -43,7 +43,7 @@ A Windows Avalonia brief ends with publish, then deploy, then Stew compiles `Ava
 | Current kit folder | `releases/ubuntu-amd64/` |
 | On stew-HP | A `.deb` order ends with `pkexec apt install` and a version check. |
 
-`kit-versions.md` currently records Ubuntu servers as `mscc 1.0.102` and `mscc-avalonia 1.7.08`.
+`kit-versions.md` currently records Ubuntu servers as `mscc 1.0.102` and `mscc-av 1.7.08`.
 
 ## Pi servers
 
@@ -67,7 +67,7 @@ A Windows Avalonia brief ends with publish, then deploy, then Stew compiles `Ava
 | `source/firmware/keyer/` | Keyer source. Shipping hex is `Release/Keyer-MCU-app-20261126.hex` and `Release/Keyer-MCU-full-20261126.hex`. |
 | `source/firmware/black-pill/` | Black Pill images (25 MHz 3.29 app, boot-app, `bootload-PA8.bin`). |
 | `source/firmware/programmers/` | Flash tools for Windows, Pi, and Debian, including keyer flash and STM32 flash. These stay tracked. |
-| `source/firmware/utilities/` | Tracked: `bootloader.exe`, `Bootloader_Utils.dll`, `CyUSB.dll`. The four Visual C++ redistributables are ignored and are not in the Avalonia kit. |
+| `source/firmware/utilities/` | Tracked: `bootloader.exe`, `Bootloader_Utils.dll`, `CyUSB.dll`. The four Visual C++ redistributables are ignored and are not in the MSCC-AV kit. |
 
 PSoC and Keil firmware builds run only on Shack.
 
@@ -98,7 +98,7 @@ The live WPF client is Ron's, in `mscc-station` and in `C:\mscc-net9`. This repo
 
 | Folder | Role |
 |---|---|
-| `releases/windows-avalonia/` | Current Windows Avalonia kit |
+| `releases/windows-mscc-av/` | Current Windows MSCC-AV kit |
 | `releases/ubuntu-amd64/` | Current Ubuntu kit |
 | `releases/pi-arm64/` | Pi kit, when one is shipped |
 | `releases/windows-legacy-wpf/` | Last WPF kit snapshot kept here |
@@ -116,7 +116,8 @@ Build on Shack does not write these. A later order has to say so before a deploy
 | Folder | What it is |
 |---|---|
 | `C:\mscc-net9` | Ron's installed WPF kit. Do not write it from this repo. |
-| `C:\mscc-avalonia` | Avalonia working copy when a brief says to deploy there. |
+| `C:\mscc-av` | MSCC-AV working copy. Written only by `deploy-to-working-folder.ps1` when an order says so. |
+| `C:\mscc-avalonia` | Retired old folder. It stays on disk and is not used. |
 | `%LocalAppData%\MSCC-NET9` | WPF settings on the PC. Do not touch it from Build. |
 | `%LocalAppData%` itself | The real Windows local app-data tree. Do not write it. |
 
@@ -133,7 +134,7 @@ Do not start these in a docs order. Each line has a priority.
 | Port the Pi 3.227 two-meter SWR work and `TO_GUI=1` into the Windows and Ubuntu servers (Ron flagged this urgent) | Done (cmd-131 Windows, cmd-132 Ubuntu) |
 | A utilities / offline kit (includes the VC++ redistributables) | Later |
 | Catch the LF SWR meter up to HF R4.2 | Done (cmd-130, cmd-131) |
-| Strip the Avalonia SWR settings | Done (cmd-130, cmd-131) |
+| Strip the MSCC-AV SWR settings | Done (cmd-130, cmd-131) |
 | Ubuntu ms-sdr 3.217 vs Pi 3.227 drift (the meter code is the same now; the rest is not compared) | Later |
 | The Pi `mscc-portaudio` packager path | Later |
 | Ubuntu `build-deb` still copying `mscc-init-gui` and `mscc-volume` from `source/servers-rpi/` | Later |

@@ -1,6 +1,6 @@
-# Testing MSCC Avalonia (connect-only client)
+# Testing MSCC-AV (connect-only client)
 
-Current scripts are in `build/`. See `build/README.md`. Scratch output is `publish/`. A test kit goes to `testing/windows`, `testing/amd64`, or `testing/arm64`. Do not write `C:\mscc-avalonia` from a layout order. Pass `-NoShortcut`.
+Current scripts are in `build/`. See `build/README.md`. Scratch output is `publish/`. A test kit goes to `testing/windows`, `testing/amd64`, or `testing/arm64`. Do not write `C:\mscc-av` from a layout order. Pass `-NoShortcut`.
 
 **Version:** 0.1.0  
 **What this build does:** Opens a window, connects over UDP to **ms-sdr** that is **already running**, sends GUI-ready + keep-alive, and shows basic reports (freq, mode, band, S-meter, core/FW versions when the server sends them).
@@ -41,7 +41,7 @@ If the server’s `mscc.ini` / Multus config has `MSCC_IP` set to another PC’s
 
 ## Option A — Test on Windows first (optional, easy)
 
-Use this if you have Windows servers running (`C:\mscc-avalonia` or your usual Launch Servers path) **or** you only want to see the window open.
+Use this if you have Windows servers running (`C:\mscc-av` or your usual Launch Servers path) **or** you only want to see the window open.
 
 From a **Developer PowerShell** or normal PowerShell:
 
@@ -50,10 +50,10 @@ cd "C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration"
 dotnet run --project src\MSCC.Avalonia\MSCC.Avalonia.csproj -c Release
 ```
 
-Or after a publish (see below), run `MSCC.Avalonia.exe`.
+Or after a publish (see below), run `MSCC-AV.exe`.
 
 1. Start MSCC servers on Windows (Launch Servers / your batch).
-2. In Avalonia: Host `127.0.0.1`, Port `8888`, **Connect**.
+2. In MSCC-AV: Host `127.0.0.1`, Port `8888`, **Connect**.
 3. Expect: Status → Connected; packet count rising; Core/freq/mode if servers push them.
 
 ---
@@ -107,11 +107,11 @@ Folder example:
 
 Copy that whole folder to the Pi, e.g.:
 
-- USB stick → `~/mscc-avalonia/`
+- USB stick → `~/mscc-av/`
 - Or from Windows (Pi IP example `192.168.1.50`, user `ron`):
 
 ```powershell
-scp -r "C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration\publish\linux-arm64" ron@192.168.1.50:~/mscc-avalonia
+scp -r "C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration\publish\linux-arm64" ron@192.168.1.50:~/mscc-av
 ```
 
 ### B3. Run on the Pi desktop
@@ -120,9 +120,9 @@ Open **Terminal** on the Pi desktop (not a headless-only session if you want a w
 
 ```bash
 mscc start
-cd ~/mscc-avalonia
-chmod +x MSCC.Avalonia
-./MSCC.Avalonia
+cd ~/mscc-av
+chmod +x MSCC-AV
+./MSCC-AV
 ```
 
 If you get `permission denied` or `cannot execute`, check architecture:
@@ -130,7 +130,7 @@ If you get `permission denied` or `cannot execute`, check architecture:
 ```bash
 uname -m
 # should be aarch64
-file MSCC.Avalonia
+file MSCC-AV
 ```
 
 ### B4. In the app
@@ -152,14 +152,14 @@ file MSCC.Avalonia
 - [ ] **Disconnect** leaves servers running (`pgrep -a ms-sdr` still shows process).
 - [ ] Log file path shown in UI exists and grows:
 
-  - Linux: usually `~/.local/share/MSCC-Avalonia/logs/mscc.log`  
-  - Windows: `%LocalAppData%\MSCC-Avalonia\logs\mscc.log`
+  - Linux: usually `~/.local/share/MSCC-AV/logs/mscc.log`  
+  - Windows: `%LocalAppData%\MSCC-AV\logs\mscc.log`
 
 ### Failures and what to send back
 
 | Symptom | What to try / capture |
 |--------|------------------------|
-| Window never opens | Terminal error text; `dotnet --list-runtimes`; `ldd MSCC.Avalonia` if binary |
+| Window never opens | Terminal error text; `dotnet --list-runtimes`; `ldd MSCC-AV` if binary |
 | Connect failed: address in use | Something else bound 8889 — stop other MSCC client or set Local RX to `0` |
 | Connected but packets stay 0 | Servers running? `ss -ulnp \| grep -E '8888\|8889'`; paste ms-sdr log if any |
 | Keep-alive warning after ~10s | Servers died or wrong host; `pgrep -a ms-sdr` |
@@ -193,7 +193,7 @@ There is no `.deb` yet. When the connect client is stable we can package it like
 ## Architecture reminder
 
 ```text
-Avalonia client  --UDP 8888-->  ms-sdr  (brain)
+MSCC-AV  --UDP 8888-->  ms-sdr  (brain)
        ^                         |
        |                    recv / trans
   bind 8889 (pan later)

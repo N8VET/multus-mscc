@@ -1,8 +1,8 @@
-# Install the Avalonia UI
+# Install MSCC-AV
 
 Build and test kits come from `source/client/build/`. A test `.deb` lands in `testing/arm64/` (Pi) or `testing/amd64/` (Ubuntu). Official kits live in `releases/pi-arm64/` and `releases/ubuntu-amd64/`.
 
-The install prefix `/opt/mscc-ui/` is the path on the Linux machine. It is not a folder in this repo. The launcher command is `mscc-ui`.
+The install prefix `/opt/mscc-av/` is the path on the Linux machine. It is not a folder in this repo. The launcher command is `mscc-av`.
 
 Pi operators: [`releases/pi-arm64/INSTALL.md`](../../releases/pi-arm64/INSTALL.md).
 Ubuntu operators: [`releases/ubuntu-amd64/INSTALL.md`](../../releases/ubuntu-amd64/INSTALL.md) and [`INSTALL-UBUNTU.md`](../../INSTALL-UBUNTU.md).
@@ -12,7 +12,7 @@ Ubuntu operators: [`releases/ubuntu-amd64/INSTALL.md`](../../releases/ubuntu-amd
 From the repo root, on a machine that is allowed to build:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\source\client\build\build-mscc-avalonia-deb.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\source\client\build\build-mscc-av-deb.ps1
 ```
 
 The `.deb` is copied to `testing\arm64`. It is not written next to the source. Add `-Arch amd64` to build the Ubuntu package into `testing\amd64`.
@@ -24,17 +24,17 @@ When that test kit is the one to keep, copy the file into `releases/pi-arm64/` o
 Put the `.deb` in a folder on that computer and install it:
 
 ```bash
-sudo apt install -y ./mscc-avalonia_*_arm64.deb
+sudo apt install -y ./mscc-av_*_arm64.deb
 ```
 
-Use the `amd64` filename on Ubuntu. An older package may still be named `mscc-ui_*.deb`. Install the filename you copied. Do not install an arm64 package on Ubuntu, or an amd64 package on a Pi.
+Use the `amd64` filename on Ubuntu. An older package may still be named `mscc-ui_*.deb` or `mscc-avalonia_*.deb`. Install the filename you copied. Do not install an arm64 package on Ubuntu, or an amd64 package on a Pi.
 
 Servers are the separate `mscc` package. Install that from the same `releases/` folder before you expect the UI to talk to a local radio.
 
 ## Run
 
 1. Start the servers.
-2. Start the UI from the menu, or run `mscc-ui`.
+2. Start the UI from the menu, or run `mscc-av`.
 
 On the same computer the host default is `127.0.0.1` port `8888`.
 
@@ -50,25 +50,26 @@ On the same computer the host default is `127.0.0.1` port `8888`.
 
 | Path | Purpose |
 |---|---|
-| `/opt/mscc-ui/` | Self-contained Avalonia app |
-| `/usr/bin/mscc-ui` | Launcher |
-| `/usr/share/applications/mscc-ui.desktop` | Menu entry |
-| `/usr/share/icons/hicolor/*/apps/mscc-ui.png` | Icon |
+| `/opt/mscc-av/` | Self-contained MSCC-AV app |
+| `/usr/bin/mscc-av` | Launcher |
+| `/usr/share/applications/mscc-av.desktop` | Menu entry |
+| `/usr/share/icons/hicolor/*/apps/mscc-av.png` | Icon |
 
 ## Settings
 
 These survive a reinstall:
 
-- `~/.config/MSCC/mscc-avalonia.ini`
+- `~/.config/MSCC-AV/mscc-av.ini`
 - `~/.config/MSCC/mscc-favorites.ini`
+- `~/.config/MSCC/mscc-avalonia.ini` (old shared file; this name stays)
 
 ## Uninstall
 
 ```bash
-sudo apt remove mscc-ui
+sudo apt remove mscc-av
 ```
 
-If the package name is `mscc-avalonia`, remove that name instead. This does not remove the servers package `mscc` or the settings above.
+If an older install is still named `mscc-ui` or `mscc-avalonia`, remove that name instead. This does not remove the servers package `mscc` or the settings above.
 
 ## Firmware
 

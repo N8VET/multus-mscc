@@ -10,9 +10,9 @@ This folder holds the current kit for each kind of install. It is a window onto 
 
 | Folder | What it is |
 |---|---|
-| `windows-avalonia/` | Current Avalonia Windows installer |
+| `windows-mscc-av/` | Current MSCC-AV Windows installer |
 | `windows-legacy-wpf/` | Last official WPF Windows installer, kept for an old machine |
-| `ubuntu-amd64/` | Current Ubuntu kit (servers and Avalonia together) |
+| `ubuntu-amd64/` | Current Ubuntu kit (servers and MSCC-AV together) |
 | `pi-arm64/` | Raspberry Pi 64-bit kit, when one is shipped |
 | `utilities/` | Later offline / utilities kit |
 | `swr-meter-hf/` | Current stable HF meter firmware (tracked `.bin`) |
