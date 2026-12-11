@@ -227,3 +227,4 @@ archive/**/publish/
 archive/**/bin/Debug/
 archive/**/bin/Release/
 archive/**/obj/
+source/client/Avalonia.aip
