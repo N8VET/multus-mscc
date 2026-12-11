@@ -4,7 +4,7 @@ Map of Stew's repo `https://github.com/N8VET/multus-mscc.git`. Owner: Stew (N8VE
 
 Working rules: repo-root `CLAUDE.md` and `AGENTS.md` (if they differ, `CLAUDE.md` wins). Operator folder map: repo-root `README.md`. Old root docs are in `archive/docs/`. This page was rewritten by `.mscc-coord/reorg-06-docs.md`.
 
-Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.220**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, MSCC-AV app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
+Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.221**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, MSCC-AV app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
 
 ## MSCC-AV
 
@@ -26,7 +26,7 @@ A Windows MSCC-AV brief ends with publish, then deploy, then Stew compiles `Aval
 | | |
 |---|---|
 | Source | `source/servers-windows/ms-sdr-MKII/`, `SDRcore-recv/`, `SDRcore-trans/`, plus `mscc-init/`, `mscc-remote-audio/`, `init-files/` |
-| Build | Visual Studio, configuration **MFC**, platform **Win32**. ms-sdr `VERSION_MINOR` is 220. |
+| Build | Visual Studio, configuration **MFC**, platform **Win32**. ms-sdr `VERSION_MINOR` is 221. |
 | Drop | `source/servers-windows/output/`. Git-ignored. This is the official Windows server drop. MSCC-AV deploy reads it. |
 | Not the drop | In-tree `Release/bin/` copies under the server trees are leftovers. They are ignored. |
 
