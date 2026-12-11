@@ -1,6 +1,6 @@
-# Publish MSCC.Avalonia for Ubuntu / Debian amd64 (linux-x64).
+# Publish MSCC-AV for Ubuntu / Debian amd64 (linux-x64).
 # Run from anywhere. Scratch output stays under source/client/publish/.
-# This is not a kit by itself. A test .deb is made by build-mscc-avalonia-deb.ps1.
+# This is not a kit by itself. A test .deb is made by build-mscc-av-deb.ps1.
 
 $ErrorActionPreference = "Stop"
 $Build = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -21,4 +21,4 @@ Write-Host ""
 Write-Host "Done." -ForegroundColor Green
 Write-Host "  Framework-dependent: $Client\publish\linux-x64"
 Write-Host "  Self-contained:      $Client\publish\linux-x64-sc"
-Write-Host "Next: powershell -ExecutionPolicy Bypass -File .\build\build-mscc-avalonia-deb.ps1 -Arch amd64"
+Write-Host "Next: powershell -ExecutionPolicy Bypass -File .\build\build-mscc-av-deb.ps1 -Arch amd64"

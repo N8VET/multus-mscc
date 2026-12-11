@@ -1,11 +1,11 @@
-# Build mscc-avalonia_*.deb: Raspberry Pi OS 64-bit (arm64, default) or Ubuntu / Debian PC (amd64).
-# Self-contained Avalonia client + desktop menu entry (X-MSCC, same menu as Start/Stop/Init).
+# Build mscc-av_*.deb: Raspberry Pi OS 64-bit (arm64, default) or Ubuntu / Debian PC (amd64).
+# Self-contained MSCC-AV + desktop menu entry (X-MSCC, same menu as Start/Stop/Init).
 # Requires: .NET SDK 9 or later, Python 3. No WSL/dpkg-deb required.
 # Runs under Windows PowerShell / pwsh on Windows, and under pwsh on Linux.
 #
 # Usage (from any cwd):
-#   powershell -NoProfile -ExecutionPolicy Bypass -File source\client\build\build-mscc-avalonia-deb.ps1
-#   pwsh -NoProfile -File source/client/build/build-mscc-avalonia-deb.ps1 -Arch amd64
+#   powershell -NoProfile -ExecutionPolicy Bypass -File source\client\build\build-mscc-av-deb.ps1
+#   pwsh -NoProfile -File source/client/build/build-mscc-av-deb.ps1 -Arch amd64
 # The .deb is copied to testing/arm64 or testing/amd64. It is not written next to the source.
 
 param(
@@ -37,7 +37,7 @@ Set-Location $Root
 $Rid = @{ "arm64" = "linux-arm64"; "amd64" = "linux-x64" }[$Arch]
 $OsName = @{ "arm64" = "Raspberry Pi OS 64-bit"; "amd64" = "Ubuntu / Debian (amd64)" }[$Arch]
 
-$PkgTemplate = Join-Path $Root "packaging/mscc-avalonia"
+$PkgTemplate = Join-Path $Root "packaging/mscc-av"
 $ControlFile = Join-Path $PkgTemplate "DEBIAN/control"
 if (-not (Test-Path $ControlFile)) { throw "Missing $ControlFile" }
 
@@ -49,12 +49,12 @@ $testDir = Join-Path $Repo (Join-Path "testing" $testLeaf)
 if (-not (Test-Path -LiteralPath $testDir)) {
   New-Item -ItemType Directory -Force -Path $testDir | Out-Null
 }
-$OutDeb = Join-Path $testDir "mscc-avalonia_${Version}_${Arch}.deb"
+$OutDeb = Join-Path $testDir "mscc-av_${Version}_${Arch}.deb"
 $PublishDir = Join-Path $Root "publish/$Rid-sc"
 $Stage = Join-Path $Root (Join-Path "_build" ("deb-" + $Arch))
 $Pkg = Join-Path $Stage "pkg"
 
-Write-Host "=== mscc-avalonia deb builder ===" -ForegroundColor Cyan
+Write-Host "=== mscc-av deb builder ===" -ForegroundColor Cyan
 Write-Host "  version: $Version"
 Write-Host "  arch:    $Arch ($Rid)"
 Write-Host "  out:     $OutDeb"
@@ -68,11 +68,11 @@ dotnet publish (Join-Path $Root "src/MSCC.Avalonia/MSCC.Avalonia.csproj") `
   -o $PublishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
-$AppBin = Join-Path $PublishDir "MSCC.Avalonia"
+$AppBin = Join-Path $PublishDir "MSCC-AV"
 if (-not (Test-Path $AppBin)) {
-  # Windows publish may name without extension still as MSCC.Avalonia for linux
-  $alt = Get-ChildItem $PublishDir -Filter "MSCC.Avalonia*" | Select-Object -First 1
-  if ($null -eq $alt) { throw "Publish output missing MSCC.Avalonia in $PublishDir" }
+  # Windows publish may name without extension still as MSCC-AV for linux
+  $alt = Get-ChildItem $PublishDir -Filter "MSCC-AV*" | Select-Object -First 1
+  if ($null -eq $alt) { throw "Publish output missing MSCC-AV in $PublishDir" }
 }
 
 # 2) Stage package tree
@@ -81,42 +81,42 @@ New-Item -ItemType Directory -Force -Path $Pkg | Out-Null
 Copy-Item -Recurse -Force (Join-Path $PkgTemplate "*") $Pkg
 
 # App payload
-$Opt = Join-Path $Pkg "opt/mscc-avalonia"
+$Opt = Join-Path $Pkg "opt/mscc-av"
 New-Item -ItemType Directory -Force -Path $Opt | Out-Null
 Copy-Item -Recurse -Force (Join-Path $PublishDir "*") $Opt
 
 # Icons (hicolor + pixmaps fallback)
-$IconSrc256 = Join-Path $PkgTemplate "icons/mscc-avalonia-256.png"
-$IconSrc48 = Join-Path $PkgTemplate "icons/mscc-avalonia-48.png"
+$IconSrc256 = Join-Path $PkgTemplate "icons/mscc-av-256.png"
+$IconSrc48 = Join-Path $PkgTemplate "icons/mscc-av-48.png"
 $Icon256Dir = Join-Path $Pkg "usr/share/icons/hicolor/256x256/apps"
 $Icon48Dir = Join-Path $Pkg "usr/share/icons/hicolor/48x48/apps"
 $Pixmaps = Join-Path $Pkg "usr/share/pixmaps"
 New-Item -ItemType Directory -Force -Path $Icon256Dir, $Icon48Dir, $Pixmaps | Out-Null
 if (Test-Path $IconSrc256) {
-  Copy-Item $IconSrc256 (Join-Path $Icon256Dir "mscc-avalonia.png") -Force
-  Copy-Item $IconSrc256 (Join-Path $Pixmaps "mscc-avalonia.png") -Force
+  Copy-Item $IconSrc256 (Join-Path $Icon256Dir "mscc-av.png") -Force
+  Copy-Item $IconSrc256 (Join-Path $Pixmaps "mscc-av.png") -Force
 }
 if (Test-Path $IconSrc48) {
-  Copy-Item $IconSrc48 (Join-Path $Icon48Dir "mscc-avalonia.png") -Force
+  Copy-Item $IconSrc48 (Join-Path $Icon48Dir "mscc-av.png") -Force
 }
 
 # Docs
-$Doc = Join-Path $Pkg "usr/share/doc/mscc-avalonia"
+$Doc = Join-Path $Pkg "usr/share/doc/mscc-av"
 New-Item -ItemType Directory -Force -Path $Doc | Out-Null
 @"
-mscc-avalonia $Version
+mscc-av $Version
 ================
-MSCC Avalonia connect-only GUI for Multus / Proficio on $OsName.
+MSCC-AV connect-only client for Multus / Proficio on $OsName.
 
 Install:
-  sudo apt install -y ./mscc-avalonia_${Version}_${Arch}.deb
+  sudo apt install -y ./mscc-av_${Version}_${Arch}.deb
 
 Run:
   MSCC Start   (servers)
-  MSCC Avalonia      (this client)  — or: mscc-avalonia
+  MSCC-AV      (this client)  — or: mscc-av
 
 Settings (sticky):
-  ~/.config/MSCC-Avalonia/mscc-avalonia.ini
+  ~/.config/MSCC-AV/mscc-av.ini
   ~/.config/MSCC/mscc-favorites.ini
 
 Does not start or stop ms-sdr; use MSCC Start / MSCC Stop.
@@ -150,10 +150,10 @@ foreach ($script in @("postinst", "postrm")) {
     [System.IO.File]::WriteAllText($p, $t, [System.Text.UTF8Encoding]::new($false))
   }
 }
-foreach ($rel in @("usr/bin/mscc-avalonia",
-                   "usr/share/mscc-avalonia/bin/mscc-avalonia-remote-audio.sh",
-                   "usr/lib/systemd/user/mscc-avalonia-remote-audio.service",
-                   "usr/share/applications/mscc-avalonia.desktop")) {
+foreach ($rel in @("usr/bin/mscc-av",
+                   "usr/share/mscc-av/bin/mscc-av-remote-audio.sh",
+                   "usr/lib/systemd/user/mscc-av-remote-audio.service",
+                   "usr/share/applications/mscc-av.desktop")) {
   $p = Join-Path $Pkg $rel
   if (-not (Test-Path $p)) { throw "Missing package file $rel" }
   $lt = [System.IO.File]::ReadAllText($p) -replace "`r`n", "`n" -replace "`r", "`n"
@@ -199,7 +199,7 @@ def add_tree(tar, root, rel=''):
         else:
             info = tar.gettarinfo(full, arcname=arc)
             info.uid = 0; info.gid = 0; info.uname = 'root'; info.gname = 'root'
-            if (arc.endswith('usr/bin/mscc-avalonia') or arc.endswith('opt/mscc-avalonia/MSCC.Avalonia')
+            if (arc.endswith('usr/bin/mscc-av') or arc.endswith('opt/mscc-av/MSCC-AV')
                     or arc.endswith('.so') or arc.endswith('.sh') or os.path.basename(arc) == 'createdump'):
                 info.mode = 0o755
             else:
@@ -269,8 +269,8 @@ Write-Host "OK: $OutDeb" -ForegroundColor Green
 Write-Host ("  size: {0:N1} MB" -f ($len / 1MB))
 Write-Host ""
 Write-Host "On the $OsName computer (copy the .deb first):" -ForegroundColor Cyan
-Write-Host "  sudo apt install -y ./mscc-avalonia_${Version}_${Arch}.deb"
-Write-Host "  # Menu: MSCC → MSCC Avalonia   or run:  mscc-avalonia"
+Write-Host "  sudo apt install -y ./mscc-av_${Version}_${Arch}.deb"
+Write-Host "  # Menu: MSCC -> MSCC-AV   or run:  mscc-av"
 Write-Host "  # Start servers first: MSCC Start"
 Write-Host ""
 Write-Host "Note: first install may need X11/OpenGL libs (Depends). If missing icons, log out/in once."

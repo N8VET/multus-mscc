@@ -12,7 +12,9 @@
 | Package | Filename | |
 |---------|----------|--------|
 | MSCC (everything for the radio) | `mscc_<version>_arm64.deb` | **required** |
-| MSCC Avalonia client | `mscc-avalonia_<version>_arm64.deb` | optional (operate from the Pi itself) |
+| MSCC-AV | `mscc-av_<version>_arm64.deb` | optional (operate from the Pi itself) |
+
+Kits up to R12-03-0 ship this client as mscc-avalonia; installing mscc-av replaces it.
 
 The current version numbers are in the **MSCC Software Versions Addendum**.
 
@@ -142,15 +144,15 @@ ldd $HOME/mscc/sdrcore-recv | grep portaudio
 
 ---
 
-### 2) Optional: MSCC Avalonia (client on the Pi)
+### 2) Optional: MSCC-AV (client on the Pi)
 
 Only if you want to operate from the Pi's own screen (not needed with the Windows client):
 
 ```bash
-sudo apt install -y ./mscc-avalonia_*_arm64.deb
+sudo apt install -y ./mscc-av_*_arm64.deb
 ```
 
-Menu **MSCC Avalonia**.
+Menu **MSCC-AV**.
 
 ---
 
@@ -383,7 +385,7 @@ You do not start them individually for normal use — use **MSCC Start** / `mscc
 ```text
 Desktop Terminal (order matters):
   1. sudo apt install -y ./mscc_*_arm64.deb        (servers, PortAudio, Init, Volume, firmware)
-  Optional: sudo apt install -y ./mscc-avalonia_*_arm64.deb
+  Optional: sudo apt install -y ./mscc-av_*_arm64.deb
   (log out/in if first time)
   Optional checks:
      ldd $HOME/mscc/sdrcore-recv | grep portaudio

@@ -1,21 +1,21 @@
 #!/bin/bash
-# MSCC Avalonia: the client's own virtual audio pair for Remote Digital (WSJT-X on this computer).
+# MSCC-AV: the client's own virtual audio pair for Remote Digital (WSJT-X on this computer).
 #
-#   MSCC_Remote_RX          Avalonia plays the radio's receive audio into it
+#   MSCC_Remote_RX          MSCC-AV plays the radio's receive audio into it
 #   MSCC_Remote_RX.monitor  WSJT-X Input
 #   MSCC_Remote_TX          WSJT-X Output
-#   MSCC_Remote_TX.monitor  Avalonia transmit audio (mic)
+#   MSCC_Remote_TX.monitor  MSCC-AV transmit audio (mic)
 #
 # Sink name and description must be the SAME. A description that differs from the
 # name (e.g. "MSCC Remote RX" for mscc_remote_rx) crashed PortAudio's PulseAudio
-# support in Avalonia (2026-11-06). 48 kHz like the server kit's VirtualA/B.
+# support in MSCC-AV (2026-11-06). 48 kHz like the server kit's VirtualA/B.
 #
 # Safe to re-run: a device that already exists is left alone (it may be in use).
-# Login:  systemctl --user enable --now mscc-avalonia-remote-audio.service
-# Manual: /usr/share/mscc-avalonia/bin/mscc-avalonia-remote-audio.sh
+# Login:  systemctl --user enable --now mscc-av-remote-audio.service
+# Manual: /usr/share/mscc-av/bin/mscc-av-remote-audio.sh
 
-log() { echo "mscc-avalonia-remote-audio: $*"; }
-warn() { echo "mscc-avalonia-remote-audio: WARNING: $*" >&2; }
+log() { echo "mscc-av-remote-audio: $*"; }
+warn() { echo "mscc-av-remote-audio: WARNING: $*" >&2; }
 
 if ! command -v pactl >/dev/null 2>&1; then
   warn "pactl not found (install pipewire-pulse or pulseaudio-utils)"

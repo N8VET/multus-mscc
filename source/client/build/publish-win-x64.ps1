@@ -1,4 +1,4 @@
-# Publish MSCC.Avalonia for Windows x64.
+# Publish MSCC-AV for Windows x64. The self-contained folder holds MSCC-AV.exe.
 # Run from anywhere (the script locates itself). No installer and no copy into C:\mscc-net9.
 
 $ErrorActionPreference = "Stop"

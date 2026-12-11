@@ -1,17 +1,19 @@
 # Copy publish\win-x64-sc plus servers, factory, and firmware into a working folder.
-# Default target is C:\mscc-avalonia. Do not use that target in reorg-03.
+# Default target is C:\mscc-av. The retired C:\mscc-avalonia is refused.
 # -PathCheck prints resolved paths and writes nothing.
 # -DryRun prints the plan and writes nothing.
-# A Desktop shortcut is created only when the target is C:\mscc-avalonia
+# A Desktop shortcut is created only when the target is C:\mscc-av
 # and -NoShortcut was not passed. Pass -NoShortcut.
+# -AllowPreRenameServers continues when a server exe still has the old folder string.
 
 param(
-    [string]$Target = "C:\mscc-avalonia",
+    [string]$Target = "C:\mscc-av",
     [string]$Source = "",
     [string]$ServerSource = "",
     [switch]$DryRun,
     [switch]$NoShortcut,
-    [switch]$PathCheck
+    [switch]$PathCheck,
+    [switch]$AllowPreRenameServers
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,10 +43,15 @@ Set-Location $Client
 
 $targetFull = Normalize-Dir $Target
 $banned = Normalize-Dir "C:\mscc-net9"
-$liveFolder = Normalize-Dir "C:\mscc-avalonia"
+$retired = Normalize-Dir "C:\mscc-avalonia"
+$liveFolder = Normalize-Dir "C:\mscc-av"
 if ($targetFull.Equals($banned, [StringComparison]::OrdinalIgnoreCase) -or
     $targetFull.StartsWith($banned + "\", [StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing target ${targetFull}: it is C:\mscc-net9 or under it."
+}
+if ($targetFull.Equals($retired, [StringComparison]::OrdinalIgnoreCase) -or
+    $targetFull.StartsWith($retired + "\", [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Refusing target ${targetFull}: it is C:\mscc-avalonia or under it."
 }
 
 function Assert-NotNet9([string]$path) {
@@ -52,6 +59,10 @@ function Assert-NotNet9([string]$path) {
     if ($full.Equals($banned, [StringComparison]::OrdinalIgnoreCase) -or
         $full.StartsWith($banned + "\", [StringComparison]::OrdinalIgnoreCase)) {
         throw "Refusing to touch C:\mscc-net9 ($full)."
+    }
+    if ($full.Equals($retired, [StringComparison]::OrdinalIgnoreCase) -or
+        $full.StartsWith($retired + "\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to touch C:\mscc-avalonia ($full)."
     }
 }
 
@@ -164,7 +175,7 @@ if ($PathCheck) {
     Show-Path "repo" $Repo $true
     Show-Path "client" $Client $true
     Show-Path "publish-source" $sourceFull $true
-    Show-Path "publish-exe" (Join-Path $sourceFull "MSCC.Avalonia.exe") $true
+    Show-Path "publish-exe" (Join-Path $sourceFull "MSCC-AV.exe") $true
     Show-Path "ServerSource" $serverSourceFull $true
     foreach ($name in $serverFiles) { Show-Path "server:$name" (Join-Path $serverSourceFull $name) $true }
     Show-Path "factory" $factoryRoot $true
@@ -196,8 +207,19 @@ if ($PathCheck) {
         Show-Path "aip:SourceDir" $sourceDir $true
         Write-Host "aip:SetupFileName=$setupName"
         Write-Host "aip:SourceDir is not written by -PathCheck"
-        if ($sourceDir -ne "C:\mscc-avalonia") { $missing.Add("aip:SourceDir") }
-        if ($setupName -ne "mscc-avalonia-R12-02-0-install") { $missing.Add("aip:SetupFileName") }
+        $kitForAip = ""
+        if (Test-Path -LiteralPath $kitPath) {
+            $km = Read-KitMap $kitPath
+            if ($km.ContainsKey("kit")) { $kitForAip = $km["kit"] }
+        }
+        $expectedSource = "C:\mscc-av"
+        $expectedSetup = "mscc-av-$kitForAip-install"
+        if ($sourceDir -ne $expectedSource) {
+            Write-Host "WARNING: Avalonia.aip still has $sourceDir; Stew edits it by hand"
+        }
+        if ($setupName -ne $expectedSetup) {
+            Write-Host "WARNING: Avalonia.aip still has $setupName; Stew edits it by hand"
+        }
     }
     Write-Host "target=$targetFull (not written)"
     Write-Host "shortcut=skipped"
@@ -230,8 +252,18 @@ function Test-AvaloniaServerExe([string]$path) {
     $bytes = [System.IO.File]::ReadAllBytes($path)
     $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
     $leaf = [System.IO.Path]::GetFileName($path)
-    if ($ascii.IndexOf("MSCC-Avalonia/server", [StringComparison]::Ordinal) -lt 0) {
-        throw "Refusing: $leaf does not contain MSCC-Avalonia/server ($path)."
+    $hasNew = $ascii.IndexOf("MSCC-AV/server", [StringComparison]::Ordinal) -ge 0
+    $hasOld = $ascii.IndexOf("MSCC-Avalonia/server", [StringComparison]::Ordinal) -ge 0
+    if (-not $hasNew) {
+        if ($hasOld) {
+            if ($AllowPreRenameServers) {
+                Write-Host "WARNING: $leaf server exe is the pre-rename build: rebuild it in Visual Studio" -ForegroundColor Yellow
+            } else {
+                throw "Refusing: $leaf server exe is the pre-rename build: rebuild it in Visual Studio"
+            }
+        } else {
+            throw "Refusing: $leaf does not contain MSCC-AV/server ($path)."
+        }
     }
     if ($ascii.IndexOf("MSCC-NET9", [StringComparison]::OrdinalIgnoreCase) -ge 0) {
         throw "Refusing: $leaf contains MSCC-NET9 ($path)."
@@ -269,16 +301,16 @@ foreach ($folder in $kitFolders) {
 
 $kitMap = Read-KitMap $kitPath
 if ($kitMap["gui"] -ne "1.8.0") { throw "Refusing: kit-versions gui is not 1.8.0." }
-if ($kitMap["kit"] -ne "R12-02-0") { throw "Refusing: kit-versions kit is not R12-02-0." }
+if ($kitMap["kit"] -notmatch '^R\d{2}-\d{2}-\d$') { throw "Refusing: kit-versions kit format is not Rdd-dd-d ($($kitMap['kit']))." }
 $csprojText = [System.IO.File]::ReadAllText($csprojPath)
 if ($csprojText -notmatch "<Version>1\.8\.0</Version>") {
     throw "Refusing: MSCC.Avalonia.csproj Version is not 1.8.0."
 }
 
-$avaloniaExe = Join-Path $sourceFull "MSCC.Avalonia.exe"
-$avaloniaDll = Join-Path $sourceFull "MSCC.Avalonia.dll"
+$avaloniaExe = Join-Path $sourceFull "MSCC-AV.exe"
+$avaloniaDll = Join-Path $sourceFull "MSCC-AV.dll"
 if (-not (Test-Path -LiteralPath $avaloniaExe)) {
-    throw "Refusing: source has no MSCC.Avalonia.exe ($sourceFull)."
+    throw "Refusing: source has no MSCC-AV.exe ($sourceFull)."
 }
 if (-not (Test-Path -LiteralPath $avaloniaDll)) {
     throw "publish is stale: run build\publish-win-x64.ps1"
@@ -298,7 +330,7 @@ Get-ChildItem -LiteralPath $srcTree -Recurse -File | ForEach-Object {
 }
 $dllUtc = (Get-Item -LiteralPath $avaloniaDll).LastWriteTimeUtc
 if ($dllUtc -lt $newestUtc) {
-    throw "publish is stale: run build\publish-win-x64.ps1 ($([System.IO.Path]::GetFileName($newestName)) is newer than MSCC.Avalonia.dll)"
+    throw "publish is stale: run build\publish-win-x64.ps1 ($([System.IO.Path]::GetFileName($newestName)) is newer than MSCC-AV.dll)"
 }
 
 if (Test-Path -LiteralPath $targetFull) {
@@ -483,8 +515,8 @@ foreach ($folder in $kitFolders) {
 }
 
 $table = Get-VersionTable $kitMap
-$readme = "# MSCC Avalonia kit $($kitMap['kit'])`r`n`r`n$table`r`n`r`n## Install`r`n`r`nInstall this kit to C:\mscc-avalonia.`r`nDo not touch %LocalAppData%. Settings already stored there are kept.`r`nThe program in the kit is MSCC.Avalonia.exe. Its version stays 1.8.0.`r`nWindows servers in this folder are started with Start-MsccServers.bat.`r`n"
-$notes = "# MSCC Avalonia kit $($kitMap['kit'])`r`n`r`n$table`r`n"
+$readme = "# MSCC-AV kit $($kitMap['kit'])`r`n`r`n$table`r`n`r`n## Install`r`n`r`nInstall this kit to C:\mscc-av.`r`nDo not touch %LocalAppData%. Settings already stored there are kept.`r`nThe program in the kit is MSCC-AV.exe. Its version stays 1.8.0.`r`nWindows servers in this folder are started with Start-MsccServers.bat.`r`n"
+$notes = "# MSCC-AV kit $($kitMap['kit'])`r`n`r`n$table`r`n"
 foreach ($pair in @(
     @{ Name = "README.md"; Body = $readme },
     @{ Name = "RELEASE-NOTES.md"; Body = $notes }
@@ -501,8 +533,8 @@ foreach ($pair in @(
 }
 
 $desktop = [Environment]::GetFolderPath("Desktop")
-$shortcut = Join-Path $desktop "MSCC Avalonia.lnk"
-$deployedExe = Join-Path $targetFull "MSCC.Avalonia.exe"
+$shortcut = Join-Path $desktop "MSCC-AV.lnk"
+$deployedExe = Join-Path $targetFull "MSCC-AV.exe"
 $isLive = $targetFull.Equals($liveFolder, [StringComparison]::OrdinalIgnoreCase)
 if ($NoShortcut -or -not $isLive) {
     Write-Host "Shortcut: skipped."

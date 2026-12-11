@@ -1,4 +1,4 @@
-# Publish MSCC.Avalonia for Raspberry Pi OS 64-bit (linux-arm64).
+# Publish MSCC-AV for Raspberry Pi OS 64-bit (linux-arm64).
 # Run from anywhere. Scratch output stays under source/client/publish/.
 
 $ErrorActionPreference = "Stop"
@@ -20,4 +20,4 @@ Write-Host ""
 Write-Host "Done." -ForegroundColor Green
 Write-Host "  Framework-dependent: $Client\publish\linux-arm64   (needs .NET 9 on Pi)"
 Write-Host "  Self-contained:      $Client\publish\linux-arm64-sc (larger; copy whole folder)"
-Write-Host "Next: powershell -ExecutionPolicy Bypass -File .\build\build-mscc-avalonia-deb.ps1 -Arch arm64"
+Write-Host "Next: powershell -ExecutionPolicy Bypass -File .\build\build-mscc-av-deb.ps1 -Arch arm64"

@@ -4,8 +4,8 @@ publish/
 bin/
 obj/
 # ...but the package's launcher script is source, not build output
-!packaging/mscc-avalonia/usr/bin/
-!packaging/mscc-avalonia/usr/share/mscc-avalonia/bin/
-!packaging/mscc-avalonia/usr/share/mscc-avalonia/bin/mscc-avalonia-remote-audio.sh
-# Actual Installer payload (stage-avalonia-installer.ps1)
+!packaging/mscc-av/usr/bin/
+!packaging/mscc-av/usr/share/mscc-av/bin/
+!packaging/mscc-av/usr/share/mscc-av/bin/mscc-av-remote-audio.sh
+# Actual Installer payload (stage-mscc-av-installer.ps1)
 installer-stage/

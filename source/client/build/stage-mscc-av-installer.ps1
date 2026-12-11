@@ -1,13 +1,16 @@
-# Stage the MSCC Avalonia Actual Installer payload into source\client\installer-stage.
-# Wipes and rebuilds only that folder. Never touches C:\mscc-avalonia or C:\mscc-net9.
+# Stage the MSCC-AV Actual Installer payload into source\client\installer-stage.
+# Wipes and rebuilds only that folder. Never writes a live folder.
+# Refuses C:\mscc-av, the retired C:\mscc-avalonia, and C:\mscc-net9.
 # -DryRun prints the plan and writes nothing.
+# -AllowPreRenameServers continues when a server exe still has the old folder string.
 
 [CmdletBinding()]
 param(
     [string]$OutDir = "",
     [switch]$SyncAip,
     [switch]$DryRun,
-    [switch]$PathCheck
+    [switch]$PathCheck,
+    [switch]$AllowPreRenameServers
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,6 +43,7 @@ function Normalize-Dir([string]$path) {
 $outFull = Normalize-Dir $OutDir
 $avaloniaFull = Normalize-Dir $Avalonia
 $bannedRoots = @(
+    (Normalize-Dir "C:\mscc-av"),
     (Normalize-Dir "C:\mscc-avalonia"),
     (Normalize-Dir "C:\mscc-net9")
 )
@@ -87,18 +91,28 @@ function Test-AvaloniaServerExe([string]$path) {
     $bytes = [System.IO.File]::ReadAllBytes($path)
     $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
     $leaf = [System.IO.Path]::GetFileName($path)
-    if ($ascii.IndexOf("MSCC-Avalonia/server", [StringComparison]::Ordinal) -lt 0) {
-        throw "Refusing: $leaf does not contain MSCC-Avalonia/server ($path)."
+    $hasNew = $ascii.IndexOf("MSCC-AV/server", [StringComparison]::Ordinal) -ge 0
+    $hasOld = $ascii.IndexOf("MSCC-Avalonia/server", [StringComparison]::Ordinal) -ge 0
+    if (-not $hasNew) {
+        if ($hasOld) {
+            if ($AllowPreRenameServers) {
+                Write-Host "WARNING: $leaf server exe is the pre-rename build: rebuild it in Visual Studio" -ForegroundColor Yellow
+            } else {
+                throw "Refusing: $leaf server exe is the pre-rename build: rebuild it in Visual Studio"
+            }
+        } else {
+            throw "Refusing: $leaf does not contain MSCC-AV/server ($path)."
+        }
     }
     if ($ascii.IndexOf("MSCC-NET9", [StringComparison]::OrdinalIgnoreCase) -ge 0) {
         throw "Refusing: $leaf contains MSCC-NET9 ($path)."
     }
 }
 
-$publishExe = Join-Path $Avalonia "publish\win-x64-sc\MSCC.Avalonia.exe"
+$publishExe = Join-Path $Avalonia "publish\win-x64-sc\MSCC-AV.exe"
 if (-not $PathCheck) {
     if (-not (Test-Path -LiteralPath $publishExe)) {
-        throw "publish is stale: run build\publish-win-x64.ps1 (MSCC.Avalonia.exe is missing)."
+        throw "publish is stale: run build\publish-win-x64.ps1 (MSCC-AV.exe is missing)."
     }
     $srcTree = Join-Path $Avalonia "src"
     $newestUtc = [datetime]::MinValue
@@ -115,7 +129,7 @@ if (-not $PathCheck) {
     $exeUtc = (Get-Item -LiteralPath $publishExe).LastWriteTimeUtc
     if ($exeUtc -lt $newestUtc) {
         $leaf = [System.IO.Path]::GetFileName($newestName)
-        throw "publish is stale: run build\publish-win-x64.ps1 ($leaf is newer than MSCC.Avalonia.exe)."
+        throw "publish is stale: run build\publish-win-x64.ps1 ($leaf is newer than MSCC-AV.exe)."
     }
 }
 
@@ -255,8 +269,21 @@ if ($PathCheck) {
         Show-Path "aip:SourceDir" $sourceDirValue $true
         Write-Host "aip:SetupFileName=$setupNameValue"
         Write-Host "aip:SourceDir is not written by -PathCheck"
-        if ($sourceDirValue -ne "C:\mscc-avalonia") { $missing.Add("aip:SourceDir value") }
-        if ($setupNameValue -ne "mscc-avalonia-R12-02-0-install") { $missing.Add("aip:SetupFileName") }
+        $kitForAip = ""
+        $kitFile = Join-Path $Avalonia "kit-versions.md"
+        if (Test-Path -LiteralPath $kitFile) {
+            foreach ($kitLine in [System.IO.File]::ReadAllLines($kitFile)) {
+                if ($kitLine.Trim().StartsWith("kit=")) { $kitForAip = $kitLine.Trim().Substring(4); break }
+            }
+        }
+        $expectedSource = "C:\mscc-av"
+        $expectedSetupCheck = "mscc-av-$kitForAip-install"
+        if ($sourceDirValue -ne $expectedSource) {
+            Write-Host "WARNING: Avalonia.aip still has $sourceDirValue; Stew edits it by hand"
+        }
+        if ($setupNameValue -ne $expectedSetupCheck) {
+            Write-Host "WARNING: Avalonia.aip still has $setupNameValue; Stew edits it by hand"
+        }
     }
     Show-Path "stage-out" $outFull $false
     Write-Host "shortcut=skipped"
@@ -436,8 +463,8 @@ $kit = $null
 foreach ($line in [System.IO.File]::ReadAllLines($kitPath)) {
     if ($line.Trim().StartsWith("kit=")) { $kit = $line.Trim().Substring(4); break }
 }
-if ($kit -ne "R12-02-0") { throw "Refusing: kit-versions kit is not R12-02-0." }
-$expectedSetup = "mscc-avalonia-$kit-install"
+if ($kit -notmatch '^R\d{2}-\d{2}-\d$') { throw "Refusing: kit-versions kit format is not Rdd-dd-d ($kit)." }
+$expectedSetup = "mscc-av-$kit-install"
 $aipPath = Join-Path $Avalonia "Avalonia.aip"
 
 function Read-AipValue([string]$text, [string]$key) {
@@ -486,12 +513,13 @@ if ($null -eq $aipText) {
     $setupMatch = $setupName -eq $expectedSetup
     Write-Host "Avalonia.aip AppVersion left unchanged: $appVersion"
     Write-Host "Avalonia.aip SetupFileName match: $setupMatch ($setupName)"
-    if ([string]::IsNullOrWhiteSpace($sourceDir)) {
-        Write-Host "Warning: Avalonia.aip SourceDir is empty."
-    } elseif ($sourceDir -eq "C:\mscc-avalonia") {
-        Write-Host "Avalonia.aip SourceDir: C:\mscc-avalonia"
+    if ($sourceDir -ne "C:\mscc-av") {
+        Write-Host "WARNING: Avalonia.aip still has $sourceDir; Stew edits it by hand"
     } else {
-        Write-Host "Warning: Avalonia.aip SourceDir is $sourceDir"
+        Write-Host "Avalonia.aip SourceDir: $sourceDir"
+    }
+    if ($setupName -ne $expectedSetup) {
+        Write-Host "WARNING: Avalonia.aip still has $setupName; Stew edits it by hand"
     }
 }
 Write-Host "Audit: PASS"

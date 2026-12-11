@@ -579,7 +579,7 @@ import json as _v_json
 import urllib.request as _v_urlreq
 
 _V_REPO_API = "https://api.github.com/repos/w4mmp-ron/mscc-station/releases/latest"
-_V_PACKAGES = ("mscc", "mscc-avalonia")
+_V_PACKAGES = ("mscc", "mscc-av", "mscc-avalonia")
 _V_SERVERS = ("ms-sdr", "sdrcore-recv", "sdrcore-trans")
 _V_FW_DIR = Path("/usr/share/mscc/firmware")
 
