@@ -156,3 +156,19 @@ Commit the report: `cmd-136: report`. Reply in chat with only the final commit h
       - [ ] The servers write into `%LocalAppData%\MSCC-AV\server`. The server versions shown are ms-sdr 3.221, recv 3.159, trans 3.163.
       - [ ] The brushed-metal face and the band plan still show.
 - [ ] Kit number is decided at the next release (`kit=` still says R12-02-0).
+---
+
+## RESUME FIX (added 2026-12-11 after first run stopped at recv)
+
+STOP rules above still apply. Keep the uncommitted version edits (221 / 159 / 163); do not redo or revert them.
+
+The first run stopped at step 2 because `sdrcore-recv.sln` and `sdrcore-trans.sln` name their solution platform `x86`, not `Win32` (the project inside maps to `MFC|Win32`). This is the brief's error, not Build's. The corrected commands for recv and trans are:
+
+```
+& $msbuild source\servers-windows\SDRcore-recv\sdrcore-recv.sln /p:Configuration=MFC /p:Platform=x86 /m
+& $msbuild source\servers-windows\SDRcore-trans\sdrcore-trans.sln /p:Configuration=MFC /p:Platform=x86 /m
+```
+
+ms-sdr already built successfully (output exe 2026-12-11 16:18:37, version.h still 221). Do not rebuild ms-sdr.
+
+Resume at step 2 with the two corrected commands, then continue steps 3-6 exactly as written. Overwrite `.mscc-coord/cmd-136-report.md` with a new full report covering both runs (keep the first run's recv error text in a short "First run" section). If either corrected build fails, STOP and report the exact error again.
