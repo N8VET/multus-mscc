@@ -46,7 +46,7 @@ Names after the rename:
 ## Step 0 -- Pre-check (read-only)
 
 1. `git remote -v` shows `https://github.com/N8VET/multus-mscc.git`. STOP if not.
-2. `git log --oneline -1` is `c71b54a cmd-137: per-band filter save fix (buttons, startup tune order, close save)`, and `git status -sb` shows `main...origin/main` with no ahead/behind. `git status --short` is empty. STOP if not.
+2. (Corrected after the first run stopped here; the brief's own commit and the stop report sit on top of c71b54a.) `git log --oneline -4` shows, newest first: the commit for this correction, `5856192 cmd-138: report` (first-run stop report), `cd8b221 cmd-138: MSCC-AV amd64 deb on stew-HP brief`, `c71b54a cmd-137: ...`. `git status -sb` shows `main...origin/main [ahead 3]` and nothing behind. `git status --short` is empty. STOP if not. Overwrite `.mscc-coord/cmd-138-report.md` with the new full report (keep a one-line "First run" note that it stopped at this pre-check).
 3. `.mscc-coord/cmd-137-report.md` and this brief exist.
 4. Record `dpkg -l mscc mscc-avalonia mscc-av`. Expected: `mscc` 1.0.117 installed, `mscc-avalonia` 1.8.0-3 installed, `mscc-av` not installed.
 5. Record `git ls-files -s source/client/packaging/mscc-av`. Expected: all `100644`.
