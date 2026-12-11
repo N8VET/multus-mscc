@@ -2541,6 +2541,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             try { StopRemoteAf(closeWindow: true); } catch { /* ignore */ }
             if (IsConnected)
             {
+                SaveLastUsedForCurrentBand();
                 try { ForceTxOffAsync().GetAwaiter().GetResult(); } catch { /* ignore */ }
                 ForceStopPowerCal("close");
                 ForceStopAmpCal("close");
@@ -2876,6 +2877,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         int hz = LowCutHzValues[_lowCutIndex];
         RefreshSpectrumFilterOverlay();
         ScheduleSaveClientSettings();
+        ScheduleSaveLastUsed();
         if (CanOperate())
             _ = SendFilterLowAsync(hz);
         else
@@ -2921,6 +2923,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         int hz = HighCutHzValues[_highCutIndex];
         RefreshSpectrumFilterOverlay();
         ScheduleSaveClientSettings();
+        ScheduleSaveLastUsed();
         if (CanOperate())
             _ = SendFilterHighAsync(hz);
         else
@@ -2934,6 +2937,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         CwFilterLabel = CwFilterLabels[_cwFilterIndex];
         RefreshSpectrumFilterOverlay();
         ScheduleSaveClientSettings();
+        ScheduleSaveLastUsed();
         if (CanOperate())
             _ = SendCwFilterAsync(_cwFilterIndex);
         else
@@ -8325,6 +8329,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         try
         {
             await _radio.SetFrequencyAsync(target.FrequencyHz).ConfigureAwait(true);
+            // The save inside SetModeAsync writes the screen filters to the per-band entry.
+            // Put the stored filters on the screen first so that save writes the right values.
+            if (sendFilters)
+            {
+                ApplyFilterIndices(
+                    filters.Low, filters.High, filters.Cw,
+                    send: false, modeForHi: target.Mode);
+            }
             await SetModeAsync(target.Mode).ConfigureAwait(true);
             if (sendFilters)
             {
