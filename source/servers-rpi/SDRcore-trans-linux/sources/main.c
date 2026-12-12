@@ -86,11 +86,6 @@ uint8_t transmit = TRUE;
 /****** NOTE: Declared external in other modules and used as a global ******/
 state mystate;
 
-static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
-        unsigned long framesPerBuffer,
-        const PaStreamCallbackTimeInfo* timeInfo,
-        PaStreamCallbackFlags statusFlags,
-        void *userData);
 static int sdrMicOnlyCallback(const void *inputBuffer, void *outputBuffer,
         unsigned long framesPerBuffer,
         const PaStreamCallbackTimeInfo* timeInfo,
@@ -145,8 +140,12 @@ static void tx_audio_lowpass(sp_cplx *samps, int n) {
 static float g_mic_ring[MIC_RING_FRAMES * 2];
 static volatile unsigned g_mic_w = 0;
 static volatile unsigned g_mic_r = 0;
-static int g_split_streams = 0;
-static PaStream *stream_mic = NULL; /* capture-only when split; stream = I/Q play */
+static PaStream *stream_mic = NULL; /* mic capture; stream is the I/Q output */
+static int g_iq_open = 0;
+static double g_iq_open_rate = 0.0;
+static PaDeviceIndex g_iq_open_dev = paNoDevice;
+static int g_mic_open = 0;
+static volatile int g_mic_flush = 0;
 static MsccResampler *g_mic_resampler = NULL; /* NULL = identity (mic @ 96k) */
 static double g_mic_rate = 0.0;
 
@@ -179,6 +178,13 @@ static void mic_ring_reset(void)
     g_mic_frac = 0.0f;
     g_mic_h0[0] = g_mic_h0[1] = 0.0f;
     g_mic_h1[0] = g_mic_h1[1] = 0.0f;
+    g_mic_flush = 0;
+}
+
+/* Main thread asks; the I/Q callback applies it. Does not write the reader. */
+static void mic_ring_request_flush(void)
+{
+    g_mic_flush = 1;
 }
 
 static unsigned mic_ring_level(void)
@@ -190,8 +196,20 @@ static unsigned mic_ring_level(void)
 /* Once per I/Q callback: prime / resync / rate trim. */
 static void mic_ring_begin_block(void)
 {
-    unsigned occ = mic_ring_level();
+    unsigned occ;
     float trim;
+
+    if (g_mic_flush) {
+        g_mic_r = g_mic_w;
+        g_mic_priming = 1;
+        g_mic_level_f = 0.0f;
+        g_mic_step = 1.0f;
+        g_mic_frac = 0.0f;
+        g_mic_h0[0] = g_mic_h0[1] = 0.0f;
+        g_mic_h1[0] = g_mic_h1[1] = 0.0f;
+        g_mic_flush = 0;
+    }
+    occ = mic_ring_level();
 
     if (g_mic_priming && occ >= MIC_RING_TARGET) {
         g_mic_priming = 0;
@@ -436,53 +454,7 @@ static void process_mic_to_iq(const SAMPLE *in, SAMPLE *out, unsigned long frame
         cw_carrier_capture((const float *)out, framesPerBuffer);
 }
 
-/* Full-duplex: mic in + Proficio I/Q out (same host API). */
-static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
-        unsigned long framesPerBuffer,
-        const PaStreamCallbackTimeInfo* timeInfo,
-        PaStreamCallbackFlags statusFlags,
-        void *userData) {
-    SAMPLE *out = (SAMPLE*) outputBuffer;
-    static SAMPLE remote_buf[4096 * 2];
-    unsigned int i;
-    (void) timeInfo;
-    (void) statusFlags;
-    (void) userData;
-
-    G_DSP_Busy = TRUE;
-    /*
-     * REMOTE_AUDIO (2) / REMOTE_DIGITAL_AUDIO (3) → MSA1 UDP mic.
-     * Digital (0) uses PortAudio VirtualB; Phones (1) local mic.
-     */
-    if ((G_audio_mode == REMOTE_AUDIO || G_audio_mode == REMOTE_DIGITAL_AUDIO) &&
-        remote_mic_ready() && framesPerBuffer <= 4096u) {
-        remote_mic_fill_stereo_96k(remote_buf, (unsigned)framesPerBuffer);
-        process_mic_to_iq(remote_buf, out, framesPerBuffer, 2);
-        G_DSP_Busy = FALSE;
-        return paContinue;
-    }
-    /*
-     * TUNE/CW synthesize a carrier and do not need mic samples. On Linux (ALSA loopback /
-     * virtual cable with no writer, or rare PortAudio underflows) inputBuffer can be NULL
-     * while the output (I/Q) half of the duplex stream still runs.
-     */
-    if (inputBuffer == NULL &&
-        mystate.opmode != MODE_TUNE &&
-        mystate.opmode != MODE_CW) {
-        for (i = 0; i < framesPerBuffer; i++) {
-            *out++ = 0;
-            *out++ = 0;
-        }
-        gNumNoInputs += 1;
-    } else {
-        process_mic_to_iq((const SAMPLE *)inputBuffer, out, framesPerBuffer,
-            inputBuffer ? inputchannels : 0);
-    }
-    G_DSP_Busy = FALSE;
-    return paContinue;
-}
-
-/* Split: digi/operator mic capture only (e.g. Pulse VirtualB.monitor or 48k phones). */
+/* Mic capture only. The only writer of the mic ring. */
 static int sdrMicOnlyCallback(const void *inputBuffer, void *outputBuffer,
         unsigned long framesPerBuffer,
         const PaStreamCallbackTimeInfo* timeInfo,
@@ -542,43 +514,52 @@ static int sdrIqPlayOnlyCallback(const void *inputBuffer, void *outputBuffer,
     return paContinue;
 }
 
-static void manage_stream_close_all(void)
+static void mic_close_locked(void)
 {
-    if (stream != NULL) {
-        Pa_StopStream(stream);
-        Pa_CloseStream(stream);
-        stream = NULL;
-    }
     if (stream_mic != NULL) {
         Pa_StopStream(stream_mic);
         Pa_CloseStream(stream_mic);
         stream_mic = NULL;
     }
-    g_split_streams = 0;
-    mic_ring_reset();
     mic_resampler_destroy();
+    mic_ring_request_flush();
+    g_mic_open = 0;
 }
 
-/*
- * Open+start once.
- * device < 0 → output-only (Proficio I/Q). Used for DIGITAL+TUNE/CW: idle
- * digi capture can stall full-duplex so callbacks never run → no RF.
- * Mixed Pulse mic + ALSA Proficio → dual stream.
- * Rate mismatch (48k mic + 96k I/Q) → dual + Oboe upsample into 96k ring.
- */
-static PaError open_start_stream_once(int device, int channels) {
-    PaError err;
-    const PaDeviceInfo *inInfo = NULL;
-    const PaDeviceInfo *outInfo;
-    const PaHostApiInfo *in_api = NULL;
-    const PaHostApiInfo *out_api = NULL;
-    int output_only = (device < 0);
-    int different_host = 0;
-    int need_dual = 0;
-    int need_resample = 0;
+static PaError manage_stream_close_all(void)
+{
+    PaError err = paNoError;
+
+    mic_close_locked();
+    if (stream != NULL) {
+        Pa_StopStream(stream);
+        err = Pa_CloseStream(stream);
+        stream = NULL;
+    }
+    g_iq_open = 0;
+    return err;
+}
+
+static int iq_open_locked(void)
+{
     double iq_rate = (double)mystate.samplerate;
-    double mic_rate = iq_rate;
-    unsigned long mic_frames;
+    const PaDeviceInfo *outInfo;
+    PaError err;
+    const char *dev_name;
+
+    if (g_iq_open && iq_rate == g_iq_open_rate &&
+        outputParameters.device == g_iq_open_dev)
+        return 0;
+
+    if (g_iq_open) {
+        mic_close_locked();
+        if (stream != NULL) {
+            Pa_StopStream(stream);
+            Pa_CloseStream(stream);
+            stream = NULL;
+        }
+        g_iq_open = 0;
+    }
 
     outInfo = Pa_GetDeviceInfo(outputParameters.device);
     if (outInfo == NULL) {
@@ -589,68 +570,79 @@ static PaError open_start_stream_once(int device, int channels) {
                 line_number++, (int)outputParameters.device);
         return paInvalidDevice;
     }
-    out_api = Pa_GetHostApiInfo(outInfo->hostApi);
+    dev_name = outInfo->name ? outInfo->name : "?";
 
-    if (!output_only) {
-        inInfo = Pa_GetDeviceInfo((PaDeviceIndex)device);
-        if (inInfo == NULL) {
-            print_time();
-            if (G_fp_logfile)
-                fprintf(G_fp_logfile,
-                    "[%d] manage_stream. invalid Pa input device %d\n",
-                    line_number++, device);
-            return paInvalidDevice;
-        }
-        in_api = Pa_GetHostApiInfo(inInfo->hostApi);
-        if (inInfo->hostApi != outInfo->hostApi)
-            different_host = 1;
-        inputParameters.device = device;
-        inputParameters.channelCount = channels;
-        inputParameters.sampleFormat = PA_SAMPLE_TYPE;
-        inputParameters.suggestedLatency = inInfo->defaultLowInputLatency;
-        inputParameters.hostApiSpecificStreamInfo = NULL;
-        inputchannels = channels;
-    } else {
-        inputchannels = 0;
-    }
-
-    /*
-     * Mixed host APIs (Pulse digi mic + ALSA Proficio) cannot share one stream.
-     * Rate mismatch cannot full-duplex (one rate per stream).
-     * Output-only (TUNE/CW) stays I/Q @ 96k only.
-     */
-    if (output_only) {
+    mic_ring_reset();
+    err = Pa_OpenStream(&stream, NULL, &outputParameters, iq_rate,
+        mystate.frames, 0, sdrIqPlayOnlyCallback, NULL);
+    if (err != paNoError) {
+        stream = NULL;
         print_time();
         if (G_fp_logfile)
             fprintf(G_fp_logfile,
-                "[%d] manage_stream. OUTPUT-ONLY I/Q out_dev=%d out_api='%s' name='%s' rate=%.0f\n",
-                line_number++, (int)outputParameters.device,
-                (out_api && out_api->name) ? out_api->name : "?",
-                outInfo->name ? outInfo->name : "?",
-                iq_rate);
-        mic_resampler_destroy();
-        err = Pa_OpenStream(&stream, NULL, &outputParameters, iq_rate,
-            mystate.frames, 0, sdrAudioCallback, NULL);
-        if (err != paNoError) {
-            print_time();
-            if (G_fp_logfile)
-                fprintf(G_fp_logfile,
-                    "[%d] manage_stream. output-only OpenStream FAILED PA %d '%s'\n",
-                    line_number++, err, Pa_GetErrorText(err));
-            return err;
-        }
-        err = Pa_StartStream(stream);
-        if (err != paNoError) {
-            manage_stream_close_all();
-            return err;
-        }
-        g_split_streams = 0;
-        return paNoError;
+                "[%d] manage_stream. I/Q OpenStream FAILED device=%d name='%s' rate=%.0f PA %d '%s'\n",
+                line_number++, (int)outputParameters.device, dev_name, iq_rate,
+                err, Pa_GetErrorText(err));
+        return err;
     }
+    err = Pa_StartStream(stream);
+    if (err != paNoError) {
+        Pa_CloseStream(stream);
+        stream = NULL;
+        print_time();
+        if (G_fp_logfile)
+            fprintf(G_fp_logfile,
+                "[%d] manage_stream. I/Q StartStream FAILED device=%d name='%s' rate=%.0f PA %d '%s'\n",
+                line_number++, (int)outputParameters.device, dev_name, iq_rate,
+                err, Pa_GetErrorText(err));
+        return err;
+    }
+    g_iq_open = 1;
+    g_iq_open_rate = iq_rate;
+    g_iq_open_dev = outputParameters.device;
+    print_time();
+    if (G_fp_logfile)
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. I/Q OPEN OK device=%d name='%s' rate=%.0f\n",
+            line_number++, (int)outputParameters.device, dev_name, iq_rate);
+    return 0;
+}
+
+static int mic_open_locked(int device, int channels)
+{
+    const PaDeviceInfo *inInfo;
+    const PaHostApiInfo *in_api;
+    double iq_rate = (double)mystate.samplerate;
+    double mic_rate;
+    unsigned long mic_frames;
+    int need_resample;
+    PaError err;
+    PaStreamParameters in_only;
+    const char *dev_name;
+    const char *api_name;
+
+    inInfo = Pa_GetDeviceInfo((PaDeviceIndex)device);
+    if (inInfo == NULL) {
+        print_time();
+        if (G_fp_logfile)
+            fprintf(G_fp_logfile,
+                "[%d] manage_stream. invalid Pa input device %d\n",
+                line_number++, device);
+        return paInvalidDevice;
+    }
+    dev_name = inInfo->name ? inInfo->name : "?";
+    in_api = Pa_GetHostApiInfo(inInfo->hostApi);
+    api_name = (in_api && in_api->name) ? in_api->name : "?";
+
+    inputParameters.device = device;
+    inputParameters.channelCount = channels;
+    inputParameters.sampleFormat = PA_SAMPLE_TYPE;
+    inputParameters.suggestedLatency = inInfo->defaultLowInputLatency;
+    inputParameters.hostApiSpecificStreamInfo = NULL;
+    inputchannels = channels;
 
     mic_rate = pick_mic_sample_rate(&inputParameters, inInfo, iq_rate);
     need_resample = (mic_rate != iq_rate) ? 1 : 0;
-    need_dual = (different_host || need_resample) ? 1 : 0;
     mic_frames = (unsigned long)mystate.frames;
     if (need_resample && mic_rate > 0.0 && iq_rate > 0.0) {
         mic_frames = (unsigned long)(0.5 + (double)mystate.frames * mic_rate / iq_rate);
@@ -663,190 +655,98 @@ static PaError open_start_stream_once(int device, int channels) {
     print_time();
     if (G_fp_logfile)
         fprintf(G_fp_logfile,
-            "[%d] manage_stream. rate plan: iq=%.0f mic=%.0f dual=%d resample=%d "
-            "mic_frames=%lu host_mix=%d in_default=%.0f\n",
-            line_number++, iq_rate, mic_rate, need_dual, need_resample,
-            (unsigned long)mic_frames, different_host,
-            inInfo->defaultSampleRate);
+            "[%d] manage_stream. rate plan: iq=%.0f mic=%.0f resample=%d "
+            "mic_frames=%lu in_default=%.0f\n",
+            line_number++, iq_rate, mic_rate, need_resample,
+            (unsigned long)mic_frames, inInfo->defaultSampleRate);
 
-    if (need_dual) {
-        PaStreamParameters in_only;
-        PaStreamParameters out_only;
-dual_open:
-        in_only = inputParameters;
-        out_only = outputParameters;
-
-        print_time();
-        if (G_fp_logfile)
-            fprintf(G_fp_logfile,
-                "[%d] manage_stream. DUAL STREAM: "
-                "in_dev=%d in_api='%s' in_name='%s' @%.0f | "
-                "out_dev=%d out_api='%s' out_name='%s' @%.0f ch=%d%s\n",
-                line_number++, device,
-                (in_api && in_api->name) ? in_api->name : "?",
-                (inInfo && inInfo->name) ? inInfo->name : "?",
-                mic_rate,
-                (int)outputParameters.device,
-                (out_api && out_api->name) ? out_api->name : "?",
-                outInfo->name ? outInfo->name : "?",
-                iq_rate,
-                channels,
-                need_resample ? " (Oboe upsample)" : "");
-        mic_ring_reset();
-        mic_resampler_destroy();
-        stream = NULL;
-        stream_mic = NULL;
-        in_only.hostApiSpecificStreamInfo = NULL;
-        out_only.hostApiSpecificStreamInfo = NULL;
-
-        if (need_resample) {
-            g_mic_resampler = mscc_resampler_create(
-                (int)(mic_rate + 0.5), (int)(iq_rate + 0.5));
-            if (g_mic_resampler == NULL) {
-                print_time();
-                if (G_fp_logfile)
-                    fprintf(G_fp_logfile,
-                        "[%d] manage_stream. dual: resampler create FAILED "
-                        "(%.0f -> %.0f)\n",
-                        line_number++, mic_rate, iq_rate);
-                return paUnanticipatedHostError;
-            }
-            g_mic_rate = mic_rate;
-        } else {
-            g_mic_rate = mic_rate;
-        }
-
-        err = Pa_OpenStream(&stream_mic, &in_only, NULL, mic_rate, mic_frames, 0,
-            sdrMicOnlyCallback, NULL);
-        if (err != paNoError) {
-            static const double alt_rates[] = { 48000.0, 44100.0, 32000.0, 16000.0 };
-            size_t ar;
+    mic_resampler_destroy();
+    if (need_resample) {
+        g_mic_resampler = mscc_resampler_create(
+            (int)(mic_rate + 0.5), (int)(iq_rate + 0.5));
+        if (g_mic_resampler == NULL) {
             print_time();
             if (G_fp_logfile)
                 fprintf(G_fp_logfile,
-                    "[%d] manage_stream. dual: mic OpenStream FAILED PA %d '%s' "
-                    "rate=%.0f frames=%lu\n",
-                    line_number++, err, Pa_GetErrorText(err),
-                    mic_rate, (unsigned long)mic_frames);
-            for (ar = 0; ar < sizeof(alt_rates) / sizeof(alt_rates[0]); ar++) {
-                if (alt_rates[ar] == mic_rate)
-                    continue;
-                mic_rate = alt_rates[ar];
-                need_resample = (mic_rate != iq_rate) ? 1 : 0;
-                mic_frames = (unsigned long)(0.5 + (double)mystate.frames * mic_rate / iq_rate);
-                if (mic_frames < 64ul)
-                    mic_frames = 64ul;
-                mic_resampler_destroy();
-                if (need_resample) {
-                    g_mic_resampler = mscc_resampler_create(
-                        (int)(mic_rate + 0.5), (int)(iq_rate + 0.5));
-                    if (g_mic_resampler == NULL)
-                        continue;
-                }
-                g_mic_rate = mic_rate;
-                err = Pa_OpenStream(&stream_mic, &in_only, NULL, mic_rate,
-                    mic_frames, 0, sdrMicOnlyCallback, NULL);
-                if (err == paNoError) {
-                    print_time();
-                    if (G_fp_logfile)
-                        fprintf(G_fp_logfile,
-                            "[%d] manage_stream. dual: mic retry OK rate=%.0f\n",
-                            line_number++, mic_rate);
-                    break;
-                }
-            }
-            if (err != paNoError) {
-                manage_stream_close_all();
-                return err;
-            }
+                    "[%d] manage_stream. MIC resampler create FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s'\n",
+                    line_number++, device, dev_name, api_name, mic_rate,
+                    (unsigned long)mic_frames, paUnanticipatedHostError,
+                    Pa_GetErrorText(paUnanticipatedHostError));
+            mic_close_locked();
+            return paUnanticipatedHostError;
         }
-        err = Pa_OpenStream(&stream, NULL, &out_only, iq_rate, mystate.frames, 0,
-            sdrIqPlayOnlyCallback, NULL);
-        if (err != paNoError) {
-            print_time();
-            if (G_fp_logfile)
-                fprintf(G_fp_logfile,
-                    "[%d] manage_stream. dual: I/Q OpenStream FAILED PA %d '%s'\n",
-                    line_number++, err, Pa_GetErrorText(err));
-            manage_stream_close_all();
-            return err;
-        }
-        err = Pa_StartStream(stream_mic);
-        if (err == paNoError)
-            err = Pa_StartStream(stream);
-        if (err != paNoError) {
-            print_time();
-            if (G_fp_logfile)
-                fprintf(G_fp_logfile,
-                    "[%d] manage_stream. dual: StartStream FAILED PA %d '%s'\n",
-                    line_number++, err, Pa_GetErrorText(err));
-            manage_stream_close_all();
-            return err;
-        }
-        g_split_streams = 1;
-        print_time();
-        if (G_fp_logfile)
-            fprintf(G_fp_logfile,
-                "[%d] manage_stream. DUAL STREAM OK "
-                "(mic @%.0f + I/Q @%.0f%s)\n",
-                line_number++, mic_rate, iq_rate,
-                need_resample ? ", upsample" : ", ring bypass");
-        return paNoError;
+        g_mic_rate = mic_rate;
+    } else {
+        g_mic_rate = mic_rate;
     }
 
-    print_time();
-    if (G_fp_logfile)
-        fprintf(G_fp_logfile,
-            "[%d] manage_stream. FULL-DUPLEX (same API, rate=%.0f): "
-            "in_dev=%d in_api='%s' | out_dev=%d out_api='%s' ch=%d\n",
-            line_number++, iq_rate, device,
-            (in_api && in_api->name) ? in_api->name : "?",
-            (int)outputParameters.device,
-            (out_api && out_api->name) ? out_api->name : "?",
-            channels);
-    mic_resampler_destroy();
-    err = Pa_OpenStream(&stream, &inputParameters, &outputParameters,
-        iq_rate, mystate.frames, 0, sdrAudioCallback, NULL);
+    mic_ring_request_flush();
+    in_only = inputParameters;
+    in_only.hostApiSpecificStreamInfo = NULL;
+    stream_mic = NULL;
+    err = Pa_OpenStream(&stream_mic, &in_only, NULL, mic_rate, mic_frames, 0,
+        sdrMicOnlyCallback, NULL);
     if (err != paNoError) {
-        print_time();
-        if (G_fp_logfile)
-            fprintf(G_fp_logfile,
-                "[%d] manage_stream. full-duplex OpenStream FAILED PA %d '%s'\n",
-                line_number++, err, Pa_GetErrorText(err));
-        stream = NULL;
-        /* USB mic: probe said 96k, OpenStream disagreed. Dual + upsample. */
-        if (inInfo != NULL && inInfo->defaultSampleRate > 0.0 &&
-            (inInfo->defaultSampleRate < iq_rate - 1.0 ||
-             inInfo->defaultSampleRate > iq_rate + 1.0)) {
-            mic_rate = inInfo->defaultSampleRate;
-            need_resample = 1;
-            need_dual = 1;
+        static const double alt_rates[] = { 48000.0, 44100.0, 32000.0, 16000.0 };
+        size_t ar;
+
+        for (ar = 0; ar < sizeof(alt_rates) / sizeof(alt_rates[0]); ar++) {
+            if (alt_rates[ar] == mic_rate)
+                continue;
+            mic_rate = alt_rates[ar];
+            need_resample = (mic_rate != iq_rate) ? 1 : 0;
             mic_frames = (unsigned long)(0.5 + (double)mystate.frames * mic_rate / iq_rate);
             if (mic_frames < 64ul)
                 mic_frames = 64ul;
-            if (mic_frames > 4096ul)
-                mic_frames = 4096ul;
+            mic_resampler_destroy();
+            if (need_resample) {
+                g_mic_resampler = mscc_resampler_create(
+                    (int)(mic_rate + 0.5), (int)(iq_rate + 0.5));
+                if (g_mic_resampler == NULL)
+                    continue;
+            }
+            g_mic_rate = mic_rate;
+            stream_mic = NULL;
+            err = Pa_OpenStream(&stream_mic, &in_only, NULL, mic_rate,
+                mic_frames, 0, sdrMicOnlyCallback, NULL);
+            if (err == paNoError) {
+                print_time();
+                if (G_fp_logfile)
+                    fprintf(G_fp_logfile,
+                        "[%d] manage_stream. dual: mic retry OK rate=%.0f\n",
+                        line_number++, mic_rate);
+                break;
+            }
+        }
+        if (err != paNoError) {
             print_time();
             if (G_fp_logfile)
                 fprintf(G_fp_logfile,
-                    "[%d] manage_stream. fallback dual/resample mic=%.0f after full-duplex fail\n",
-                    line_number++, mic_rate);
-            goto dual_open;
+                    "[%d] manage_stream. MIC OpenStream FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s'\n",
+                    line_number++, device, dev_name, api_name, mic_rate,
+                    (unsigned long)mic_frames, err, Pa_GetErrorText(err));
+            mic_close_locked();
+            return err;
         }
-        return err;
     }
-    err = Pa_StartStream(stream);
+
+    err = Pa_StartStream(stream_mic);
     if (err != paNoError) {
-        manage_stream_close_all();
+        print_time();
+        if (G_fp_logfile)
+            fprintf(G_fp_logfile,
+                "[%d] manage_stream. MIC StartStream FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s'\n",
+                line_number++, device, dev_name, api_name, mic_rate,
+                (unsigned long)mic_frames, err, Pa_GetErrorText(err));
+        mic_close_locked();
         return err;
     }
-    g_split_streams = 0;
-    g_mic_rate = iq_rate;
+    g_mic_open = 1;
     print_time();
     if (G_fp_logfile)
         fprintf(G_fp_logfile,
-            "[%d] manage_stream. FULL-DUPLEX OK (%.0f Hz, no resample)\n",
-            line_number++, iq_rate);
+            "[%d] manage_stream. MIC OPEN OK device=%d name='%s' rate=%.0f\n",
+            line_number++, device, dev_name, mic_rate);
     return paNoError;
 }
 
@@ -871,8 +771,6 @@ int manage_stream(int start_stop, int device, int channels) {
 
 static int manage_stream_locked(int start_stop, int device, int channels) {
     PaError err = 0;
-    int status = 0;
-    static int stream_running = FALSE;
 
     if (device >= 0) {
         if (channels < 1)
@@ -887,68 +785,56 @@ static int manage_stream_locked(int start_stop, int device, int channels) {
         }
     }
     if (start_stop == TRUE) {
-        if (stream_running == FALSE) {
-            print_time();
-            if (G_fp_logfile) {
-                if (device < 0)
-                    fprintf(G_fp_logfile,
-                        "[%d] Main Thread. manage_stream. starting OUTPUT-ONLY I/Q rate=96000 (no capture)\n",
-                        line_number++);
-                else
-                    fprintf(G_fp_logfile,
-                        "[%d] Main Thread. manage_stream. starting FULL-DUPLEX in_dev=%d ch=%d rate=96000\n",
-                        line_number++, device, channels);
-            }
-
-            err = open_start_stream_once(device, channels);
-            if (err != paNoError && device >= 0 && channels == 1) {
-                print_time();
-                if (G_fp_logfile)
-                    fprintf(G_fp_logfile,
-                        "[%d] manage_stream. retry open with 2 channels\n", line_number++);
-                err = open_start_stream_once(device, 2);
-            }
-
-            if (err == paNoError) {
-                stream_running = TRUE;
-                if (stream != NULL && !Pa_IsStreamActive(stream)) {
-                    print_time();
-                    if (G_fp_logfile)
-                        fprintf(G_fp_logfile,
-                            "[%d] manage_stream. WARNING: stream not active after Start\n",
-                            line_number++);
-                }
-            }
-        }
-    }
-    else {
-        if (stream_running == TRUE) {
+        err = iq_open_locked();
+        if (err != paNoError)
+            return err;
+        if (device < 0) {
+            inputchannels = 0;
             print_time();
             if (G_fp_logfile)
                 fprintf(G_fp_logfile,
-                    "[%d] Main Thread. manage_stream. Stopping Stream. device: %d, channels %d (split=%d)\n",
-                    line_number++, device, channels, g_split_streams);
-            manage_stream_close_all();
-            stream_running = FALSE;
-            Sleep(80);
+                    "[%d] manage_stream. start: I/Q only, no mic\n", line_number++);
+            return 0;
         }
-        else {
+        if (g_mic_open) {
             print_time();
             if (G_fp_logfile)
                 fprintf(G_fp_logfile,
-                    "[%d] Main Thread. manage_stream. stop: already stopped\n", line_number++);
-            err = 0;
+                    "[%d] manage_stream. start: mic already open\n", line_number++);
+            return 0;
         }
+        err = mic_open_locked(device, channels);
+        if (err != paNoError && device >= 0 && channels == 1) {
+            print_time();
+            if (G_fp_logfile)
+                fprintf(G_fp_logfile,
+                    "[%d] manage_stream. retry open with 2 channels\n", line_number++);
+            err = mic_open_locked(device, 2);
+        }
+        if (err == paNoError && stream != NULL && !Pa_IsStreamActive(stream)) {
+            print_time();
+            if (G_fp_logfile)
+                fprintf(G_fp_logfile,
+                    "[%d] manage_stream. WARNING: stream not active after Start\n",
+                    line_number++);
+        }
+        return err;
     }
-    status = err;
-    print_time();
-    if (G_fp_logfile) {
-        fprintf(G_fp_logfile,
-            "[%d] Main Thread. manage_stream.  FINISHED. stream_running: %d, status: %d\n",
-            line_number++, stream_running, status);
-        fflush(G_fp_logfile);
+
+    if (g_mic_open) {
+        print_time();
+        if (G_fp_logfile)
+            fprintf(G_fp_logfile,
+                "[%d] Main Thread. manage_stream. Stopping Stream. device: %d, channels %d\n",
+                line_number++, device, channels);
+        mic_close_locked();
+    } else {
+        print_time();
+        if (G_fp_logfile)
+            fprintf(G_fp_logfile,
+                "[%d] Main Thread. manage_stream. stop: already stopped\n", line_number++);
     }
-    return status;
+    return 0;
 }
 
 char* My_getenv(char* myenv)
@@ -1352,14 +1238,12 @@ int main(int argc, char **argv) {
     /* trans 3.158 (Ron 2026-11-10, same on Windows): a normal stop just closes the stream and
      * exits 0. A close error is logged only; the "AUDIO START FAILED" error path is for
      * start-up failures. */
-    if (stream != NULL) {
-        err = Pa_CloseStream(stream);
-        if (err != paNoError) {
-            print_time();
-            fprintf(G_fp_logfile, "[%d] main. stop: Pa_CloseStream error %d (%s), exiting anyway\n",
-                line_number++, err, Pa_GetErrorText(err));
-            fflush(G_fp_logfile);
-        }
+    err = manage_stream_close_all();
+    if (err != paNoError) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] main. stop: Pa_CloseStream error %d (%s), exiting anyway\n",
+            line_number++, err, Pa_GetErrorText(err));
+        fflush(G_fp_logfile);
     }
     Sleep(100);
     Pa_Terminate();

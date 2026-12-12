@@ -100,11 +100,6 @@ char* My_getenv(char* myenv)
 
 //int main(void);
 
-static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
-        unsigned long framesPerBuffer,
-        const PaStreamCallbackTimeInfo* timeInfo,
-        PaStreamCallbackFlags statusFlags,
-        void *userData);
 static int sdrIqOnlyCallback(const void *inputBuffer, void *outputBuffer,
         unsigned long framesPerBuffer,
         const PaStreamCallbackTimeInfo* timeInfo,
@@ -116,20 +111,20 @@ static int sdrPlayOnlyCallback(const void *inputBuffer, void *outputBuffer,
         PaStreamCallbackFlags statusFlags,
         void *userData);
 
-static int gNumNoInputs = 0;
-
 /*
- * Dual-stream bridge (ALSA I/Q in + Pulse digi out): PortAudio rejects mixed-host
- * full duplex (-9993). I/Q callback writes stereo @ 96k; play callback reads it.
- * When operator device cannot open at 96k, play opens at device rate and Oboe
- * MultiChannelResampler converts 96k AF → play rate (digi VirtualA stays 96k path).
+ * I/Q input and playback are separate streams. The I/Q callback writes stereo
+ * @ 96k; the play callback reads it. When the play device cannot open at 96k,
+ * it opens at the device rate and Oboe converts 96k AF to that rate.
  */
 #define DIGI_RING_FRAMES 16384
 static float g_digi_ring[DIGI_RING_FRAMES * 2];
 static volatile unsigned g_digi_w = 0;
 static volatile unsigned g_digi_r = 0;
-static int g_split_streams = 0; /* 0 = one full-duplex stream, 1 = in+out streams */
-static PaStream *stream_out = NULL; /* play-only when split */
+static PaStream *stream_out = NULL; /* playback */
+static int g_iq_open = 0;
+static double g_iq_open_rate = 0.0;
+static PaDeviceIndex g_iq_open_dev = paNoDevice;
+static int g_play_open = 0;
 static MsccResampler *g_play_resampler = NULL; /* NULL = identity (same rate) */
 static double g_play_rate = 0.0; /* actual play stream rate; 0 until open */
 
@@ -157,6 +152,18 @@ static void digi_ring_reset(void)
 {
     g_digi_w = 0;
     g_digi_r = 0;
+    g_digi_priming = 1;
+    g_digi_level_f = 0.0f;
+    g_digi_step = 1.0f;
+    g_digi_frac = 0.0f;
+    g_digi_h0[0] = g_digi_h0[1] = 0.0f;
+    g_digi_h1[0] = g_digi_h1[1] = 0.0f;
+}
+
+/* Main thread only, and only while no playback stream is open. Does not write g_digi_w. */
+static void digi_ring_reset_reader(void)
+{
+    g_digi_r = g_digi_w;
     g_digi_priming = 1;
     g_digi_level_f = 0.0f;
     g_digi_step = 1.0f;
@@ -401,32 +408,7 @@ static void maybe_mute_local_phones(float *out, unsigned long frames)
         *out++ = 0.f;
 }
 
-/* Full-duplex: ALSA in + ALSA out (operator), one stream. */
-static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
-        unsigned long framesPerBuffer,
-        const PaStreamCallbackTimeInfo* timeInfo,
-        PaStreamCallbackFlags statusFlags,
-        void *userData) {
-    SAMPLE *out = (SAMPLE*) outputBuffer;
-    unsigned int i;
-    (void) timeInfo;
-    (void) statusFlags;
-    (void) userData;
-
-    if (inputBuffer == NULL) {
-        for (i = 0; i < framesPerBuffer; i++) {
-            *out++ = 0;
-            *out++ = 0;
-        }
-        gNumNoInputs += 1;
-    } else {
-        process_iq_to_stereo((const SAMPLE *)inputBuffer, out, framesPerBuffer);
-        maybe_mute_local_phones(out, framesPerBuffer);
-    }
-    return paContinue;
-}
-
-/* Split: I/Q capture only (ALSA Proficio). */
+/* I/Q capture only (radio USB). The only writer of the play ring. */
 static int sdrIqOnlyCallback(const void *inputBuffer, void *outputBuffer,
         unsigned long framesPerBuffer,
         const PaStreamCallbackTimeInfo* timeInfo,
@@ -500,21 +482,220 @@ void Audio_Device_Error(PaError err) {
     exit(1);
 }
 
-static void manage_stream_close_all(void)
+static void play_close_locked(void)
 {
-    if (stream != NULL) {
-        Pa_StopStream(stream);
-        Pa_CloseStream(stream);
-        stream = NULL;
-    }
     if (stream_out != NULL) {
         Pa_StopStream(stream_out);
         Pa_CloseStream(stream_out);
         stream_out = NULL;
     }
-    g_split_streams = 0;
-    digi_ring_reset();
     play_resampler_destroy();
+    g_play_open = 0;
+}
+
+static void manage_stream_close_all(void)
+{
+    PaError err;
+
+    play_close_locked();
+    if (stream != NULL) {
+        Pa_StopStream(stream);
+        err = Pa_CloseStream(stream);
+        (void)err;
+        stream = NULL;
+    }
+    g_iq_open = 0;
+}
+
+static int iq_open_locked(void)
+{
+    double iq_rate = (double)mystate.samplerate;
+    const PaDeviceInfo *idi;
+    PaError err;
+    const char *dev_name;
+
+    if (g_iq_open && iq_rate == g_iq_open_rate &&
+        inputParameters.device == g_iq_open_dev)
+        return 0;
+
+    if (g_iq_open) {
+        /* Rate or device changed: playback first, then the I/Q stream. */
+        play_close_locked();
+        if (stream != NULL) {
+            Pa_StopStream(stream);
+            Pa_CloseStream(stream);
+            stream = NULL;
+        }
+        g_iq_open = 0;
+    }
+
+    idi = Pa_GetDeviceInfo(inputParameters.device);
+    dev_name = (idi && idi->name) ? idi->name : "?";
+    if (idi == NULL) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] manage_stream. invalid I/Q input device %d\n",
+            line_number++, (int)inputParameters.device);
+        return paInvalidDevice;
+    }
+
+    {
+        PaStreamParameters in_only = inputParameters;
+
+        in_only.hostApiSpecificStreamInfo = NULL;
+        in_only.suggestedLatency = idi->defaultLowInputLatency;
+        digi_ring_reset();
+        err = Pa_OpenStream(&stream, &in_only, NULL, iq_rate, mystate.frames, 0,
+            sdrIqOnlyCallback, NULL);
+        if (err != paNoError) {
+            stream = NULL;
+            print_time();
+            fprintf(G_fp_logfile,
+                "[%d] manage_stream. I/Q OpenStream FAILED device=%d name='%s' rate=%.0f PA %d '%s'\n",
+                line_number++, (int)inputParameters.device, dev_name, iq_rate,
+                err, Pa_GetErrorText(err));
+            return err;
+        }
+        err = Pa_StartStream(stream);
+        if (err != paNoError) {
+            Pa_CloseStream(stream);
+            stream = NULL;
+            print_time();
+            fprintf(G_fp_logfile,
+                "[%d] manage_stream. I/Q StartStream FAILED device=%d name='%s' rate=%.0f PA %d '%s'\n",
+                line_number++, (int)inputParameters.device, dev_name, iq_rate,
+                err, Pa_GetErrorText(err));
+            return err;
+        }
+    }
+
+    g_iq_open = 1;
+    g_iq_open_rate = iq_rate;
+    g_iq_open_dev = inputParameters.device;
+    print_time();
+    fprintf(G_fp_logfile,
+        "[%d] manage_stream. I/Q OPEN OK device=%d name='%s' rate=%.0f\n",
+        line_number++, (int)inputParameters.device, dev_name, iq_rate);
+    return 0;
+}
+
+static int play_open_locked(int device, int channels)
+{
+    const PaDeviceInfo *odi = Pa_GetDeviceInfo((PaDeviceIndex)device);
+    const PaHostApiInfo *out_api = NULL;
+    double iq_rate = (double)mystate.samplerate;
+    double play_rate;
+    unsigned long play_frames;
+    double play_latency;
+    int need_resample;
+    PaError err;
+    const char *dev_name = "?";
+    const char *api_name = "?";
+    PaStreamParameters out_only;
+
+    if (odi == NULL) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] manage_stream. invalid output device %d\n",
+            line_number++, device);
+        return paInvalidDevice;
+    }
+    dev_name = odi->name ? odi->name : "?";
+    out_api = Pa_GetHostApiInfo(odi->hostApi);
+    api_name = (out_api && out_api->name) ? out_api->name : "?";
+
+    outputParameters.device = device;
+    outputParameters.channelCount = channels;
+    outputParameters.sampleFormat = PA_SAMPLE_TYPE;
+    /*
+     * Digital (VirtualA) play: at the low default latency, WSJT-X decode
+     * CPU bursts made the stream miss PipeWire cycles (128-sample silence
+     * gaps, ERR in pw-top). Delay doesn't matter for digi; give it a cushion.
+     */
+    play_latency = odi->defaultLowOutputLatency;
+    if (G_digital_output_device_index != NO_OUTPUT_DEVICE &&
+        device == G_digital_output_devices[G_digital_output_device_index].device_index &&
+        play_latency < DIGI_PLAY_LATENCY)
+        play_latency = DIGI_PLAY_LATENCY;
+    outputParameters.suggestedLatency = play_latency;
+    outputParameters.hostApiSpecificStreamInfo = NULL;
+
+    play_rate = pick_play_sample_rate(&outputParameters, odi, iq_rate);
+    need_resample = (play_rate != iq_rate) ? 1 : 0;
+    play_frames = (unsigned long)mystate.frames;
+    if (need_resample && play_rate > 0.0 && iq_rate > 0.0) {
+        play_frames = (unsigned long)(
+            0.5 + (double)mystate.frames * play_rate / iq_rate);
+        if (play_frames < 64ul)
+            play_frames = 64ul;
+        if (play_frames > 4096ul)
+            play_frames = 4096ul;
+    }
+
+    print_time();
+    fprintf(G_fp_logfile,
+        "[%d] manage_stream. rate plan: iq=%.0f play=%.0f resample=%d "
+        "play_frames=%lu out_default=%.0f play_latency=%.0f ms\n",
+        line_number++, iq_rate, play_rate, need_resample,
+        (unsigned long)play_frames, odi->defaultSampleRate, play_latency * 1000.0);
+
+    play_resampler_destroy();
+    if (need_resample) {
+        g_play_resampler = mscc_resampler_create(
+            (int)(iq_rate + 0.5), (int)(play_rate + 0.5));
+        if (g_play_resampler == NULL) {
+            print_time();
+            fprintf(G_fp_logfile,
+                "[%d] manage_stream. PLAY resampler create FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s'\n",
+                line_number++, device, dev_name, api_name, play_rate,
+                (unsigned long)play_frames, paUnanticipatedHostError,
+                Pa_GetErrorText(paUnanticipatedHostError));
+            play_close_locked();
+            return paUnanticipatedHostError;
+        }
+        g_play_rate = play_rate;
+    } else {
+        g_play_rate = play_rate;
+    }
+
+    digi_ring_reset_reader();
+    out_only = outputParameters;
+    out_only.hostApiSpecificStreamInfo = NULL;
+    out_only.suggestedLatency = play_latency;
+    err = Pa_OpenStream(&stream_out, NULL, &out_only, play_rate,
+        play_frames, 0, sdrPlayOnlyCallback, NULL);
+    if (err != paNoError) {
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. PLAY OpenStream FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s'\n",
+            line_number++, device, dev_name, api_name, play_rate,
+            (unsigned long)play_frames, err, Pa_GetErrorText(err));
+        play_close_locked();
+        return err;
+    }
+    err = Pa_StartStream(stream_out);
+    if (err != paNoError) {
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. PLAY StartStream FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s'\n",
+            line_number++, device, dev_name, api_name, play_rate,
+            (unsigned long)play_frames, err, Pa_GetErrorText(err));
+        play_close_locked();
+        return err;
+    }
+
+    g_play_open = 1;
+    g_play_is_digital = 0;
+    if (G_digital_output_device_index != NO_OUTPUT_DEVICE &&
+        device == G_digital_output_devices[G_digital_output_device_index].device_index)
+        g_play_is_digital = 1;
+    print_time();
+    fprintf(G_fp_logfile,
+        "[%d] manage_stream. play_is_digital=%d (mute local phones only if remote RX and not digital)\n",
+        line_number++, g_play_is_digital);
+    print_time();
+    fprintf(G_fp_logfile,
+        "[%d] manage_stream. PLAY OPEN OK device=%d name='%s' rate=%.0f\n",
+        line_number++, device, dev_name, play_rate);
+    return 0;
 }
 
 static int manage_stream_locked(int start_stop, int device, int channels);
@@ -529,11 +710,9 @@ int manage_stream(int start_stop, int device, int channels) {
     return status;
 }
 
-static int manage_stream_locked(int start_stop, int device, int channels) {
-    PaError err = 0;
-    int status = 0;
-    static int started = FALSE;
-    double iq_rate = (double)mystate.samplerate;
+static int manage_stream_locked(int start_stop, int device, int channels)
+{
+    int status;
 
     if (channels < 1)
         channels = 2;
@@ -543,246 +722,37 @@ static int manage_stream_locked(int start_stop, int device, int channels) {
                 line_number++, device, channels);
         channels = 2;
     }
+
     if (start_stop == TRUE) {
-        if (started == FALSE) {
-            const PaDeviceInfo *odi = Pa_GetDeviceInfo((PaDeviceIndex)device);
-            const PaDeviceInfo *idi = Pa_GetDeviceInfo(inputParameters.device);
-            const PaHostApiInfo *in_api = NULL;
-            const PaHostApiInfo *out_api = NULL;
-            int different_host = 0;
-            int need_dual = 0;
-            int need_resample = 0;
-            double play_rate = iq_rate;
-            unsigned long play_frames;
-            double play_latency;
-
+        status = iq_open_locked();
+        if (status != 0)
+            return status;
+        if (g_play_open) {
             print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. STARTED.  Device: %d, Channels %d\n",
-                    line_number++, device, channels);
-            if (idi)
-                in_api = Pa_GetHostApiInfo(idi->hostApi);
-            if (odi)
-                out_api = Pa_GetHostApiInfo(odi->hostApi);
-            if (idi && odi && idi->hostApi != odi->hostApi)
-                different_host = 1;
-
-            outputParameters.device = device;
-            outputParameters.channelCount = channels;
-            outputParameters.sampleFormat = PA_SAMPLE_TYPE;
-            if (odi == NULL) {
-                print_time();
-                fprintf(G_fp_logfile, "[%d] manage_stream. invalid output device %d\n",
-                    line_number++, device);
-                return paInvalidDevice;
-            }
-            if (idi == NULL) {
-                print_time();
-                fprintf(G_fp_logfile, "[%d] manage_stream. invalid I/Q input device %d\n",
-                    line_number++, (int)inputParameters.device);
-                return paInvalidDevice;
-            }
-            /*
-             * Digital (VirtualA) play: at the low default latency, WSJT-X decode
-             * CPU bursts made the stream miss PipeWire cycles (128-sample silence
-             * gaps, ERR in pw-top). Delay doesn't matter for digi; give it a cushion.
-             */
-            play_latency = odi->defaultLowOutputLatency;
-            if (G_digital_output_device_index != NO_OUTPUT_DEVICE &&
-                device == G_digital_output_devices[G_digital_output_device_index].device_index &&
-                play_latency < DIGI_PLAY_LATENCY)
-                play_latency = DIGI_PLAY_LATENCY;
-            outputParameters.suggestedLatency = play_latency;
-            outputParameters.hostApiSpecificStreamInfo = NULL;
-            inputParameters.hostApiSpecificStreamInfo = NULL;
-
-            /*
-             * Pick play rate: prefer 96k (I/Q). Non-96k phones → device default.
-             * PortAudio full duplex needs one rate; rate mismatch or mixed host
-             * API forces dual streams. Resampler only when play_rate != iq_rate.
-             */
-            play_rate = pick_play_sample_rate(&outputParameters, odi, iq_rate);
-            need_resample = (play_rate != iq_rate) ? 1 : 0;
-            need_dual = (different_host || need_resample) ? 1 : 0;
-            play_frames = (unsigned long)mystate.frames;
-            if (need_resample && play_rate > 0.0 && iq_rate > 0.0) {
-                play_frames = (unsigned long)(
-                    0.5 + (double)mystate.frames * play_rate / iq_rate);
-                if (play_frames < 64ul)
-                    play_frames = 64ul;
-                if (play_frames > 4096ul)
-                    play_frames = 4096ul;
-            }
-
-            print_time();
-            fprintf(G_fp_logfile,
-                "[%d] manage_stream. rate plan: iq=%.0f play=%.0f dual=%d resample=%d "
-                "play_frames=%lu host_mix=%d out_default=%.0f play_latency=%.0f ms\n",
-                line_number++, iq_rate, play_rate, need_dual, need_resample,
-                (unsigned long)play_frames, different_host,
-                odi->defaultSampleRate, play_latency * 1000.0);
-
-            if (need_dual) {
-                PaStreamParameters in_only = inputParameters;
-                PaStreamParameters out_only = outputParameters;
-
-                print_time();
-                fprintf(G_fp_logfile,
-                    "[%d] manage_stream. DUAL STREAM: "
-                    "in_dev=%d in_api='%s' in_name='%s' @%.0f | "
-                    "out_dev=%d out_api='%s' out_name='%s' @%.0f%s\n",
-                    line_number++,
-                    (int)inputParameters.device,
-                    (in_api && in_api->name) ? in_api->name : "?",
-                    idi->name ? idi->name : "?",
-                    iq_rate,
-                    device,
-                    (out_api && out_api->name) ? out_api->name : "?",
-                    odi->name ? odi->name : "?",
-                    play_rate,
-                    need_resample ? " (Oboe resample)" : "");
-                digi_ring_reset();
-                play_resampler_destroy();
-                stream = NULL;
-                stream_out = NULL;
-                in_only.hostApiSpecificStreamInfo = NULL;
-                out_only.hostApiSpecificStreamInfo = NULL;
-                in_only.suggestedLatency = idi->defaultLowInputLatency;
-                out_only.suggestedLatency = play_latency;
-
-                if (need_resample) {
-                    g_play_resampler = mscc_resampler_create(
-                        (int)(iq_rate + 0.5), (int)(play_rate + 0.5));
-                    if (g_play_resampler == NULL) {
-                        print_time();
-                        fprintf(G_fp_logfile,
-                            "[%d] manage_stream. dual: resampler create FAILED "
-                            "(%.0f -> %.0f)\n",
-                            line_number++, iq_rate, play_rate);
-                        return paUnanticipatedHostError;
-                    }
-                    g_play_rate = play_rate;
-                } else {
-                    g_play_rate = play_rate;
-                }
-
-                err = Pa_OpenStream(&stream, &in_only, NULL, iq_rate, mystate.frames, 0,
-                    sdrIqOnlyCallback, NULL);
-                if (err != paNoError) {
-                    print_time();
-                    fprintf(G_fp_logfile,
-                        "[%d] manage_stream. dual: I/Q OpenStream FAILED PA %d '%s'\n",
-                        line_number++, err, Pa_GetErrorText(err));
-                    manage_stream_close_all();
-                } else {
-                    err = Pa_OpenStream(&stream_out, NULL, &out_only, play_rate,
-                        play_frames, 0, sdrPlayOnlyCallback, NULL);
-                    if (err != paNoError) {
-                        print_time();
-                        fprintf(G_fp_logfile,
-                            "[%d] manage_stream. dual: play OpenStream FAILED PA %d '%s' "
-                            "rate=%.0f frames=%lu\n",
-                            line_number++, err, Pa_GetErrorText(err),
-                            play_rate, (unsigned long)play_frames);
-                        manage_stream_close_all();
-                    } else {
-                        err = Pa_StartStream(stream);
-                        if (err == paNoError)
-                            err = Pa_StartStream(stream_out);
-                        if (err != paNoError) {
-                            print_time();
-                            fprintf(G_fp_logfile,
-                                "[%d] manage_stream. dual: StartStream FAILED PA %d '%s'\n",
-                                line_number++, err, Pa_GetErrorText(err));
-                            manage_stream_close_all();
-                        } else {
-                            g_split_streams = 1;
-                            print_time();
-                            fprintf(G_fp_logfile,
-                                "[%d] manage_stream. DUAL STREAM OK "
-                                "(I/Q @%.0f + play @%.0f%s)\n",
-                                line_number++, iq_rate, play_rate,
-                                need_resample ? ", resample" : ", ring bypass");
-                        }
-                    }
-                }
-            } else {
-                /* Same host API and both at I/Q rate — full duplex, no resampler. */
-                print_time();
-                fprintf(G_fp_logfile,
-                    "[%d] manage_stream. FULL-DUPLEX (same API, rate=%.0f): "
-                    "in_dev=%d in_api='%s' in_name='%s' | out_dev=%d out_api='%s' out_name='%s'\n",
-                    line_number++,
-                    iq_rate,
-                    (int)inputParameters.device,
-                    (in_api && in_api->name) ? in_api->name : "?",
-                    idi->name ? idi->name : "?",
-                    device,
-                    (out_api && out_api->name) ? out_api->name : "?",
-                    odi->name ? odi->name : "?");
-                play_resampler_destroy();
-                err = Pa_OpenStream(&stream, &inputParameters, &outputParameters, iq_rate,
-                    mystate.frames, 0, sdrAudioCallback, NULL);
-                if (err != paNoError) {
-                    print_time();
-                    fprintf(G_fp_logfile,
-                        "[%d] manage_stream. full-duplex OpenStream FAILED PA %d '%s'\n",
-                        line_number++, err, Pa_GetErrorText(err));
-                } else {
-                    err = Pa_StartStream(stream);
-                    if (err != paNoError) {
-                        print_time();
-                        fprintf(G_fp_logfile,
-                            "[%d] manage_stream. full-duplex StartStream FAILED PA %d '%s'\n",
-                            line_number++, err, Pa_GetErrorText(err));
-                        manage_stream_close_all();
-                    } else {
-                        g_split_streams = 0;
-                        g_play_rate = iq_rate;
-                        print_time();
-                        fprintf(G_fp_logfile,
-                            "[%d] manage_stream. FULL-DUPLEX OK (%.0f Hz, no resample)\n",
-                            line_number++, iq_rate);
-                    }
-                }
-            }
+            fprintf(G_fp_logfile, "[%d] manage_stream. start: playback already open\n",
+                line_number++);
+            return 0;
         }
-        if (err == paNoError) {
-            started = TRUE;
-            g_play_is_digital = 0;
-            if (G_digital_output_device_index != NO_OUTPUT_DEVICE &&
-                device == G_digital_output_devices[G_digital_output_device_index].device_index)
-                g_play_is_digital = 1;
-            print_time();
-            fprintf(G_fp_logfile,
-                "[%d] manage_stream. play_is_digital=%d (mute local phones only if remote RX and not digital)\n",
-                line_number++, g_play_is_digital);
-        }
-    } else {
-        if (started == TRUE) {
-            print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. STARTED.  Device: %d, Channels %d\n",
-                line_number++, device, channels);
-            print_time();
-            fprintf(G_fp_logfile,
-                "[%d] Main Thread. manage_stream. Stopping Stream. New device: %d, New Channels %d "
-                "(split=%d play_rate=%.0f resample=%d)\n",
-                line_number++, device, channels, g_split_streams, g_play_rate,
-                g_play_resampler != NULL ? 1 : 0);
-            manage_stream_close_all();
-            started = FALSE;
-            Sleep(80); /* settle before reopen */
-        } else {
-            print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. start_stop: %d, started: %d\n",
-                    line_number++, start_stop, started);
-            err = 0;
-        }
+        return play_open_locked(device, channels);
     }
-    status = err;
-    print_time();
-    fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream.  FINISHED. status: %d\n", line_number++, status);
-    fflush(G_fp_logfile);
-    return status;
+
+    if (g_play_open) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. STARTED.  Device: %d, Channels %d\n",
+            line_number++, device, channels);
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] Main Thread. manage_stream. Stopping Stream. New device: %d, New Channels %d "
+            "(play_rate=%.0f resample=%d)\n",
+            line_number++, device, channels, g_play_rate,
+            g_play_resampler != NULL ? 1 : 0);
+        play_close_locked();
+    } else {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. start_stop: %d, started: %d\n",
+                line_number++, start_stop, g_play_open);
+    }
+    return 0;
 }
 
 /*void Get_Pulse_Devices() {
@@ -1210,7 +1180,7 @@ int main(int argc, char **argv) {
     } else {
         print_time();
         fprintf(G_fp_logfile,
-            "[%d] main. Opening FULL-DUPLEX stream:\n"
+            "[%d] main. Opening I/Q stream and speaker stream:\n"
             "     CAPTURE  PaIndex=%d ch=%d name='%s'\n"
             "     PLAYBACK PaIndex=%d ch=%d name='%s'\n",
             line_number++,
