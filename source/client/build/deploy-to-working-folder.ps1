@@ -5,10 +5,12 @@
 # A Desktop shortcut is created only when the target is C:\mscc-av
 # and -NoShortcut was not passed. Pass -NoShortcut.
 # -AllowPreRenameServers continues when a server exe still has the old folder string.
+# MSCC-Remote.exe and mscc-remote.ico are copied from publish\win-x64-remote (-RemoteSource).
 
 param(
     [string]$Target = "C:\mscc-av",
     [string]$Source = "",
+    [string]$RemoteSource = "",
     [string]$ServerSource = "",
     [switch]$DryRun,
     [switch]$NoShortcut,
@@ -70,6 +72,11 @@ if ([string]::IsNullOrWhiteSpace($Source)) {
     $Source = Join-Path $Client "publish\win-x64-sc"
 }
 $sourceFull = Normalize-Dir $Source
+if ([string]::IsNullOrWhiteSpace($RemoteSource)) {
+    $RemoteSource = Join-Path $Client "publish\win-x64-remote"
+}
+$remoteSourceFull = Normalize-Dir $RemoteSource
+$remoteFiles = @("MSCC-Remote.exe", "mscc-remote.ico")
 if ([string]::IsNullOrWhiteSpace($ServerSource)) {
     $ServerSource = Join-Path $Repo "source\servers-windows\output"
 }
@@ -176,6 +183,8 @@ if ($PathCheck) {
     Show-Path "client" $Client $true
     Show-Path "publish-source" $sourceFull $true
     Show-Path "publish-exe" (Join-Path $sourceFull "MSCC-AV.exe") $true
+    Show-Path "remote-source" $remoteSourceFull $true
+    foreach ($name in $remoteFiles) { Show-Path "remote:$name" (Join-Path $remoteSourceFull $name) $true }
     Show-Path "ServerSource" $serverSourceFull $true
     foreach ($name in $serverFiles) { Show-Path "server:$name" (Join-Path $serverSourceFull $name) $true }
     Show-Path "factory" $factoryRoot $true
@@ -323,6 +332,7 @@ Get-ChildItem -LiteralPath $srcTree -Recurse -File | ForEach-Object {
     $ext = $_.Extension.ToLowerInvariant()
     if ($ext -ne ".cs" -and $ext -ne ".axaml" -and $ext -ne ".csproj") { return }
     if ($_.FullName -match '\\(bin|obj)\\') { return }
+    if ($_.FullName -match '\\src\\MSCC\.Remote\\') { return }
     if ($_.LastWriteTimeUtc -gt $newestUtc) {
         $newestUtc = $_.LastWriteTimeUtc
         $newestName = $_.FullName
@@ -331,6 +341,25 @@ Get-ChildItem -LiteralPath $srcTree -Recurse -File | ForEach-Object {
 $dllUtc = (Get-Item -LiteralPath $avaloniaDll).LastWriteTimeUtc
 if ($dllUtc -lt $newestUtc) {
     throw "publish is stale: run build\publish-win-x64.ps1 ($([System.IO.Path]::GetFileName($newestName)) is newer than MSCC-AV.dll)"
+}
+
+$remoteExe = Join-Path $remoteSourceFull "MSCC-Remote.exe"
+if (-not (Test-Path -LiteralPath $remoteExe)) {
+    throw "publish is stale: run build\publish-win-x64.ps1 (MSCC-Remote.exe is missing)"
+}
+$remoteNewestUtc = [datetime]::MinValue
+$remoteNewestName = ""
+Get-ChildItem -LiteralPath (Join-Path $srcTree "MSCC.Remote") -Recurse -File | ForEach-Object {
+    $ext = $_.Extension.ToLowerInvariant()
+    if ($ext -ne ".cs" -and $ext -ne ".csproj" -and $ext -ne ".ico") { return }
+    if ($_.FullName -match '\\(bin|obj)\\') { return }
+    if ($_.LastWriteTimeUtc -gt $remoteNewestUtc) {
+        $remoteNewestUtc = $_.LastWriteTimeUtc
+        $remoteNewestName = $_.FullName
+    }
+}
+if ((Get-Item -LiteralPath $remoteExe).LastWriteTimeUtc -lt $remoteNewestUtc) {
+    throw "publish is stale: run build\publish-win-x64.ps1 ($([System.IO.Path]::GetFileName($remoteNewestName)) is newer than MSCC-Remote.exe)"
 }
 
 if (Test-Path -LiteralPath $targetFull) {
@@ -395,8 +424,7 @@ $explicitNames = @(
     "MsccRemotePhones.exe", "MsccRemotePhones.dll", "MsccRemotePhones.deps.json",
     "MsccRemotePhones.runtimeconfig.json", "MsccRemotePhones.pdb",
     "Uninstall.exe", "Uninstall.ini",
-    "MSCC-Remote.exe", "MSCC-Remote.dll", "MSCC-Remote.deps.json", "MSCC-Remote.runtimeconfig.json",
-    "MSCC-Remote.pdb", "mscc-remote.ico", "mscc-init.exe", "Initialize.bat",
+    "mscc-init.exe", "Initialize.bat",
     "EXTERNAL-KEYER-LOCAL-REMOTE.md", "Import-FromMsccNet9.ps1", "Add-MsccFirewall.ps1"
 )
 
@@ -483,6 +511,7 @@ Get-ChildItem -LiteralPath $sourceFull -Recurse -File -Force | ForEach-Object {
 
 foreach ($name in $serverFiles) { Copy-One (Join-Path $serverSourceFull $name) $name }
 foreach ($name in $hostNames) { Copy-One (Join-Path $hostDir $name) $name }
+foreach ($name in $remoteFiles) { Copy-One (Join-Path $remoteSourceFull $name) $name }
 
 Get-ChildItem -LiteralPath $factoryRoot -Recurse -File -Force | ForEach-Object {
     $rel = $_.FullName.Substring((Normalize-Dir $factoryRoot).Length).TrimStart('\')
@@ -515,7 +544,7 @@ foreach ($folder in $kitFolders) {
 }
 
 $table = Get-VersionTable $kitMap
-$readme = "# MSCC-AV kit $($kitMap['kit'])`r`n`r`n$table`r`n`r`n## Install`r`n`r`nInstall this kit to C:\mscc-av.`r`nDo not touch %LocalAppData%. Settings already stored there are kept.`r`nThe program in the kit is MSCC-AV.exe. Its version stays 1.8.0.`r`nWindows servers in this folder are started with Start-MsccServers.bat.`r`n"
+$readme = "# MSCC-AV kit $($kitMap['kit'])`r`n`r`n$table`r`n`r`n## Install`r`n`r`nInstall this kit to C:\mscc-av.`r`nDo not touch %LocalAppData%. Settings already stored there are kept.`r`nThe program in the kit is MSCC-AV.exe. Its version stays 1.8.0.`r`nWindows servers in this folder are started with MSCC-Remote.exe (Start servers and Stop servers buttons) or with Start-MsccServers.bat.`r`n"
 $notes = "# MSCC-AV kit $($kitMap['kit'])`r`n`r`n$table`r`n"
 foreach ($pair in @(
     @{ Name = "README.md"; Body = $readme },
@@ -557,4 +586,5 @@ Write-Host "Bytes freed: $bytesFreed"
 Write-Host "Kit: $($kitMap['kit'])"
 Write-Host "GUI: $($kitMap['gui'])"
 Write-Host "Host scripts copied: $($hostNames -join ', ')"
+Write-Host "Remote launcher copied: $($remoteFiles -join ', ')"
 Write-Host "Target: $targetFull"

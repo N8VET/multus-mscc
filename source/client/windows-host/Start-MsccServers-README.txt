@@ -1,9 +1,19 @@
 MSCC-AV backend server launcher
 ======================================
 
-These scripts live in the same folder as the server exes (C:\mscc-av).
-Launch Servers in the MSCC-AV window only runs while that window is open.
-A radio PC that serves remote clients needs this headless start instead.
+These files live in the same folder as the server exes (C:\mscc-av).
+MSCC-AV on Windows does not start the servers: its Launch Servers switch works on Linux only.
+On Windows the servers are started with MSCC-Remote.exe or with Start-MsccServers.bat.
+A radio PC that serves a client on another PC needs one of them.
+
+MSCC-Remote.exe
+  A window with Start servers, Stop servers, Restart servers and Status buttons,
+  and Legacy CW / external keyer and MKII internal keyer buttons (same as
+  legacy and mkii below). It starts Mscc-trans.exe, mscc-recv.exe and
+  ms-sdr-MKII.exe from its own folder, in that order, and stops them.
+  Closing the window leaves the servers running.
+  With an argument (start, stop, restart, status, legacy, mkii, keyer) it runs
+  that command with no window and prints nothing. Use that for Task Scheduler.
 
 Start-MsccServers.bat
   Menu, or a silent start and stop. Commands:

@@ -7,6 +7,7 @@ Actual Installer Free 10.10 project for MSCC-AV. The setup installs to `C:\mscc-
 ## What it ships
 
 - Self-contained `MSCC-AV` from `source/client/publish/win-x64-sc`
+- `MSCC-Remote.exe` (self-contained, single file) and `mscc-remote.ico` from `source/client/publish/win-x64-remote`. It is the window that starts and stops the three servers. Stew adds its Start Menu and Desktop shortcuts by hand in Actual Installer.
 - `ms-sdr-MKII`, `mscc-recv`, `Mscc-trans` and their DLLs from `source\servers-windows\output`
 - `msvcr100.dll` and `vcruntime140.dll` (x86) beside those servers. They are the app-local C runtime. No redistributable setup is staged or run.
 - The four `windows-host` scripts (`Start-MsccServers.bat`, `runhidden.vbs`, `Install-MsccServers-AtBoot.bat`, `Start-MsccServers-README.txt`)
