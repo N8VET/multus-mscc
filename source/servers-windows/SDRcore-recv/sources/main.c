@@ -130,7 +130,12 @@ char* My_getenv(char* myenv) {
 
 //int main(void);
 
-static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
+static int sdrIqOnlyCallback(const void *inputBuffer, void *outputBuffer,
+        unsigned long framesPerBuffer,
+        const PaStreamCallbackTimeInfo* timeInfo,
+        PaStreamCallbackFlags statusFlags,
+        void *userData);
+static int sdrPlayOnlyCallback(const void *inputBuffer, void *outputBuffer,
         unsigned long framesPerBuffer,
         const PaStreamCallbackTimeInfo* timeInfo,
         PaStreamCallbackFlags statusFlags,
@@ -139,34 +144,166 @@ static void maybe_mute_local_phones(float *out, unsigned long frames);
 
 static int gNumNoInputs = 0;
 
-/* This routine will be called by the PortAudio engine when audio is needed.
- ** It may be called at interrupt level on some machines so don't do anything
- ** that could mess up the system like calling malloc() or free().
+/*
+ * recv 3.161 (as the Pi and Ubuntu recv 3.161): I/Q input and playback are two PortAudio
+ * streams. The I/Q stream opens once at start and stays open. An audio switch closes and
+ * opens only the playback stream, so nothing reopens the radio's USB audio device on a
+ * switch. The I/Q callback runs the DSP and writes stereo AF into a ring; the playback
+ * callback reads the ring. Both streams run at the I/Q rate (mystate.samplerate).
  */
-static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
-        unsigned long framesPerBuffer,
-        const PaStreamCallbackTimeInfo* timeInfo,
-        PaStreamCallbackFlags statusFlags,
-        void *userData) {
-    SAMPLE *out = (SAMPLE*) outputBuffer;
-    const SAMPLE *in = (const SAMPLE*) inputBuffer;
-    unsigned int i;
-    (void) timeInfo; /* Prevent unused variable warnings. */
-    (void) userData;
+#define DIGI_RING_FRAMES 16384
+static float g_digi_ring[DIGI_RING_FRAMES * 2];
+static volatile unsigned g_digi_w = 0;
+static volatile unsigned g_digi_r = 0;
+static PaStream *stream_out = NULL; /* playback; "stream" is the I/Q input */
+static int g_iq_open = 0;
+static double g_iq_open_rate = 0.0;
+static PaDeviceIndex g_iq_open_dev = paNoDevice;
+static int g_play_open = 0;
 
-    /* Rate-limited PortAudio glitch log — helps diagnose "buffer reset" audio. */
+/*
+ * Ring reader: the I/Q (radio) clock writes, the play device clock reads.
+ * Prime to DIGI_RING_TARGET before reading, trim the read rate by at most
+ * +/-300 ppm (linear interpolation) to follow clock drift, skip back to the
+ * target if too much builds up, re-prime on underrun. Without this the ring
+ * ran empty or full every few minutes (~21 ms dropout).
+ */
+#define DIGI_RING_TARGET      6144u   /* 64 ms @ 96 kHz: 3 I/Q blocks */
+#define DIGI_RING_RESYNC_HIGH 13000u
+#define DIGI_TRIM_MAX         300e-6f
+#define DIGI_TRIM_GAIN        1500e-6f
+#define DIGI_LEVEL_ALPHA      0.005f
+
+static int g_digi_priming = 1;
+static float g_digi_level_f;
+static float g_digi_step = 1.0f;
+static float g_digi_frac;
+static float g_digi_h0[2], g_digi_h1[2];
+
+static void digi_ring_reset(void)
+{
+    g_digi_w = 0;
+    g_digi_r = 0;
+    g_digi_priming = 1;
+    g_digi_level_f = 0.0f;
+    g_digi_step = 1.0f;
+    g_digi_frac = 0.0f;
+    g_digi_h0[0] = g_digi_h0[1] = 0.0f;
+    g_digi_h1[0] = g_digi_h1[1] = 0.0f;
+}
+
+/* Main thread only, and only while no playback stream is open. Does not write g_digi_w. */
+static void digi_ring_reset_reader(void)
+{
+    g_digi_r = g_digi_w;
+    g_digi_priming = 1;
+    g_digi_level_f = 0.0f;
+    g_digi_step = 1.0f;
+    g_digi_frac = 0.0f;
+    g_digi_h0[0] = g_digi_h0[1] = 0.0f;
+    g_digi_h1[0] = g_digi_h1[1] = 0.0f;
+}
+
+static unsigned digi_ring_level(void)
+{
+    unsigned w = g_digi_w, r = g_digi_r;
+    return (w + DIGI_RING_FRAMES - r) % DIGI_RING_FRAMES;
+}
+
+/* Once per play callback: prime / resync / rate trim. */
+static void digi_ring_begin_block(void)
+{
+    unsigned occ = digi_ring_level();
+    float trim;
+
+    if (g_digi_priming && occ >= DIGI_RING_TARGET) {
+        g_digi_priming = 0;
+        g_digi_level_f = (float)occ;
+    }
+    if (!g_digi_priming && occ > DIGI_RING_RESYNC_HIGH) {
+        g_digi_r = (g_digi_r + (occ - DIGI_RING_TARGET)) % DIGI_RING_FRAMES;
+        occ = DIGI_RING_TARGET;
+        g_digi_level_f = (float)occ;
+    }
+    g_digi_level_f += DIGI_LEVEL_ALPHA * ((float)occ - g_digi_level_f);
+    trim = DIGI_TRIM_GAIN * (g_digi_level_f - (float)DIGI_RING_TARGET) / (float)DIGI_RING_TARGET;
+    if (trim > DIGI_TRIM_MAX)
+        trim = DIGI_TRIM_MAX;
+    if (trim < -DIGI_TRIM_MAX)
+        trim = -DIGI_TRIM_MAX;
+    g_digi_step = 1.0f + trim;
+}
+
+/* One stereo frame at the ring rate (x step). Silence while priming. */
+static void digi_ring_next_frame(float frame[2])
+{
+    if (!g_digi_priming) {
+        while (g_digi_frac >= 1.0f) {
+            unsigned r = g_digi_r;
+            g_digi_h0[0] = g_digi_h1[0];
+            g_digi_h0[1] = g_digi_h1[1];
+            if (r == g_digi_w) {
+                /* Underrun (or I/Q stopped for TX): silence and re-prime. */
+                g_digi_h0[0] = g_digi_h0[1] = 0.0f;
+                g_digi_h1[0] = g_digi_h1[1] = 0.0f;
+                g_digi_frac = 0.0f;
+                g_digi_priming = 1;
+                break;
+            }
+            g_digi_h1[0] = g_digi_ring[r * 2u];
+            g_digi_h1[1] = g_digi_ring[r * 2u + 1u];
+            g_digi_r = (r + 1u) % DIGI_RING_FRAMES;
+            g_digi_frac -= 1.0f;
+        }
+    }
+    frame[0] = g_digi_h0[0] + (g_digi_h1[0] - g_digi_h0[0]) * g_digi_frac;
+    frame[1] = g_digi_h0[1] + (g_digi_h1[1] - g_digi_h0[1]) * g_digi_frac;
+    if (!g_digi_priming)
+        g_digi_frac += g_digi_step;
+}
+
+static void digi_ring_write(const SAMPLE *stereo, unsigned long frames)
+{
+    unsigned long i;
+    for (i = 0; i < frames; i++) {
+        unsigned next = (g_digi_w + 1u) % DIGI_RING_FRAMES;
+        if (next == g_digi_r)
+            break; /* full — drop rest */
+        g_digi_ring[g_digi_w * 2u] = stereo[i * 2u];
+        g_digi_ring[g_digi_w * 2u + 1u] = stereo[i * 2u + 1u];
+        g_digi_w = next;
+    }
+}
+
+static void digi_ring_read(SAMPLE *stereo, unsigned long frames)
+{
+    unsigned long i;
+    for (i = 0; i < frames; i++)
+        digi_ring_next_frame(&stereo[i * 2u]);
+}
+
+
+/* Rate-limited PortAudio glitch log - helps diagnose "buffer reset" audio. */
+static void log_pa_glitch(PaStreamCallbackFlags statusFlags, const char *which)
+{
     if (statusFlags & (paInputOverflow | paOutputUnderflow | paOutputOverflow | paInputUnderflow)) {
         static unsigned long pa_glitch_log_skip = 0;
         if (pa_glitch_log_skip == 0 && G_fp_logfile) {
             print_time();
             fprintf(G_fp_logfile,
-                "[%d] PortAudio statusFlags=0x%lx (overflow/underflow) mode=%d\n",
-                line_number++, (unsigned long) statusFlags, mystate.opmode);
+                "[%d] PortAudio statusFlags=0x%lx (overflow/underflow) stream=%s mode=%d\n",
+                line_number++, (unsigned long) statusFlags, which, mystate.opmode);
             pa_glitch_log_skip = 50;
         } else if (pa_glitch_log_skip > 0) {
             pa_glitch_log_skip--;
         }
     }
+}
+
+/* DSP: I/Q stereo in -> stereo audio out (interleaved L/R). Runs in the I/Q callback. */
+static void process_iq_to_stereo(const SAMPLE *in, SAMPLE *out, unsigned long framesPerBuffer)
+{
+    unsigned int i;
 
     /*
      * recv 3.149: TX mute without stopping the stream. recv used to call
@@ -181,25 +318,16 @@ static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
      */
     if (G_tx_mode == TRUE && G_Monitor == 0 && G_mode != 'C') {
         static float rx_tx_silence[4096 * 2]; /* zero-initialised */
-        for (i = 0; i < framesPerBuffer; i++) {
-            *out++ = 0; /* left - silent */
-            *out++ = 0; /* right - silent */
-        }
+        for (i = 0; i < framesPerBuffer * 2u; i++)
+            out[i] = 0; /* L and R silent */
         if (remote_phones_enabled() && framesPerBuffer <= 4096u)
             remote_phones_feed(rx_tx_silence, framesPerBuffer);
-        return paContinue;
+        return;
     }
 
-    if (inputBuffer == NULL) {
-        for (i = 0; i < framesPerBuffer; i++) {
-            *out++ = 0; /* left - silent */
-            *out++ = 0; /* right - silent */
-        }
-        gNumNoInputs += 1;
-    } else {
-        inbuffer = (sp_float*) inputBuffer;
-        outbuffer = (sp_float*) outputBuffer;
-
+    {
+        inbuffer = (sp_float*) in;
+        outbuffer = (sp_float*) out;
         /*
                 Mux samples into complex struct array. The "custom" typedef is to avoid consistency issues
                 across compilers with COMPLEX. 
@@ -255,9 +383,27 @@ static int sdrAudioCallback(const void *inputBuffer, void *outputBuffer,
             *outbuffer = outcplx[i].imag;
             outbuffer++;
         }
-        maybe_mute_local_phones((SAMPLE *)outputBuffer, framesPerBuffer);
     }
+}
 
+/* I/Q capture only (radio USB). The only writer of the play ring. */
+static int sdrIqOnlyCallback(const void *inputBuffer, void *outputBuffer,
+        unsigned long framesPerBuffer,
+        const PaStreamCallbackTimeInfo* timeInfo,
+        PaStreamCallbackFlags statusFlags,
+        void *userData) {
+    static SAMPLE tmp[4096 * 2];
+    (void) outputBuffer;
+    (void) timeInfo;
+    (void) userData;
+
+    log_pa_glitch(statusFlags, "iq");
+    if (inputBuffer == NULL || framesPerBuffer > 4096u) {
+        gNumNoInputs += 1;
+        return paContinue;
+    }
+    process_iq_to_stereo((const SAMPLE *) inputBuffer, tmp, framesPerBuffer);
+    digi_ring_write(tmp, framesPerBuffer);
     return paContinue;
 }
 
@@ -277,6 +423,25 @@ static void maybe_mute_local_phones(float *out, unsigned long frames)
     n = frames * 2u;
     while (n--)
         *out++ = 0.f;
+}
+
+/* Playback only (operator speaker or VirtualA). Reads the ring the I/Q callback fills. */
+static int sdrPlayOnlyCallback(const void *inputBuffer, void *outputBuffer,
+        unsigned long framesPerBuffer,
+        const PaStreamCallbackTimeInfo* timeInfo,
+        PaStreamCallbackFlags statusFlags,
+        void *userData) {
+    (void) inputBuffer;
+    (void) timeInfo;
+    (void) userData;
+
+    log_pa_glitch(statusFlags, "play");
+    if (outputBuffer == NULL)
+        return paContinue;
+    digi_ring_begin_block();
+    digi_ring_read((SAMPLE *) outputBuffer, framesPerBuffer);
+    maybe_mute_local_phones((float *) outputBuffer, framesPerBuffer);
+    return paContinue;
 }
 
 void Print_Message_Box(void *nothing, char *message, char * sender, int ok_button_and_symbol) {
@@ -315,6 +480,163 @@ void Audio_Device_Error(PaError err) {
     exit(1);
 }
 
+/* Text of the last host (MME) error, for the FAILED log lines. */
+static const char *pa_host_text(void)
+{
+    const PaHostErrorInfo *h = Pa_GetLastHostErrorInfo();
+    return (h && h->errorText) ? h->errorText : "";
+}
+
+static void play_close_locked(void)
+{
+    if (stream_out != NULL) {
+        Pa_StopStream(stream_out);
+        Pa_CloseStream(stream_out);
+        stream_out = NULL;
+    }
+    g_play_open = 0;
+}
+
+/* Shutdown only: playback first, then the I/Q stream. */
+static void manage_stream_close_all(void)
+{
+    play_close_locked();
+    if (stream != NULL) {
+        Pa_StopStream(stream);
+        Pa_CloseStream(stream);
+        stream = NULL;
+    }
+    g_iq_open = 0;
+}
+
+static int iq_open_locked(void)
+{
+    double iq_rate = (double)mystate.samplerate;
+    const PaDeviceInfo *idi;
+    PaError err;
+    const char *dev_name;
+    PaStreamParameters in_only;
+
+    if (g_iq_open && iq_rate == g_iq_open_rate &&
+        inputParameters.device == g_iq_open_dev)
+        return 0;
+
+    if (g_iq_open) {
+        /* Rate or device changed: playback first, then the I/Q stream. */
+        play_close_locked();
+        if (stream != NULL) {
+            Pa_StopStream(stream);
+            Pa_CloseStream(stream);
+            stream = NULL;
+        }
+        g_iq_open = 0;
+    }
+
+    idi = Pa_GetDeviceInfo(inputParameters.device);
+    if (idi == NULL) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] manage_stream. invalid I/Q input device %d\n",
+            line_number++, (int)inputParameters.device);
+        return paInvalidDevice;
+    }
+    dev_name = idi->name ? idi->name : "?";
+
+    in_only = inputParameters;
+    in_only.hostApiSpecificStreamInfo = NULL;
+    in_only.suggestedLatency = idi->defaultLowInputLatency;
+    digi_ring_reset();
+    err = Pa_OpenStream(&stream, &in_only, NULL, iq_rate, mystate.frames, 0,
+        sdrIqOnlyCallback, NULL);
+    if (err != paNoError) {
+        stream = NULL;
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. I/Q OpenStream FAILED device=%d name='%s' rate=%.0f PA %d '%s' host='%s'\n",
+            line_number++, (int)inputParameters.device, dev_name, iq_rate,
+            err, Pa_GetErrorText(err), pa_host_text());
+        return err;
+    }
+    err = Pa_StartStream(stream);
+    if (err != paNoError) {
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. I/Q StartStream FAILED device=%d name='%s' rate=%.0f PA %d '%s' host='%s'\n",
+            line_number++, (int)inputParameters.device, dev_name, iq_rate,
+            err, Pa_GetErrorText(err), pa_host_text());
+        Pa_CloseStream(stream);
+        stream = NULL;
+        return err;
+    }
+
+    g_iq_open = 1;
+    g_iq_open_rate = iq_rate;
+    g_iq_open_dev = inputParameters.device;
+    print_time();
+    fprintf(G_fp_logfile,
+        "[%d] manage_stream. I/Q OPEN OK device=%d name='%s' rate=%.0f\n",
+        line_number++, (int)inputParameters.device, dev_name, iq_rate);
+    return 0;
+}
+
+static int play_open_locked(int device)
+{
+    const PaDeviceInfo *odi = Pa_GetDeviceInfo((PaDeviceIndex)device);
+    const PaHostApiInfo *out_api;
+    double iq_rate = (double)mystate.samplerate;
+    PaError err;
+    const char *dev_name;
+    const char *api_name;
+    PaStreamParameters out_only;
+
+    if (odi == NULL) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] manage_stream. invalid output device %d\n",
+            line_number++, device);
+        return paInvalidDevice;
+    }
+    dev_name = odi->name ? odi->name : "?";
+    out_api = Pa_GetHostApiInfo(odi->hostApi);
+    api_name = (out_api && out_api->name) ? out_api->name : "?";
+
+    out_only.device = device;
+    /* The play callback always writes two samples per frame. */
+    out_only.channelCount = 2;
+    out_only.sampleFormat = PA_SAMPLE_TYPE;
+    out_only.suggestedLatency = odi->defaultLowOutputLatency;
+    out_only.hostApiSpecificStreamInfo = NULL;
+    outputParameters = out_only;
+
+    digi_ring_reset_reader();
+    err = Pa_OpenStream(&stream_out, NULL, &out_only, iq_rate, mystate.frames, 0,
+        sdrPlayOnlyCallback, NULL);
+    if (err != paNoError) {
+        stream_out = NULL;
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. PLAY OpenStream FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s' host='%s'\n",
+            line_number++, device, dev_name, api_name, iq_rate,
+            (unsigned long)mystate.frames, err, Pa_GetErrorText(err), pa_host_text());
+        return err;
+    }
+    err = Pa_StartStream(stream_out);
+    if (err != paNoError) {
+        print_time();
+        fprintf(G_fp_logfile,
+            "[%d] manage_stream. PLAY StartStream FAILED device=%d name='%s' api='%s' rate=%.0f frames=%lu PA %d '%s' host='%s'\n",
+            line_number++, device, dev_name, api_name, iq_rate,
+            (unsigned long)mystate.frames, err, Pa_GetErrorText(err), pa_host_text());
+        play_close_locked();
+        return err;
+    }
+
+    g_play_open = 1;
+    print_time();
+    fprintf(G_fp_logfile,
+        "[%d] manage_stream. PLAY OPEN OK device=%d name='%s' api='%s' rate=%.0f\n",
+        line_number++, device, dev_name, api_name, iq_rate);
+    return 0;
+}
+
 static int manage_stream_locked(int start_stop, int device, int channels);
 
 /* cw-carrier (Pi 0991a328): every stream open / close holds g_stream_lock
@@ -327,10 +649,14 @@ int manage_stream(int start_stop, int device, int channels) {
     return status;
 }
 
-static int manage_stream_locked(int start_stop, int device, int channels) {
-    PaError err = 0;
-    int status = 0;
-    static int started = FALSE;
+/*
+ * manage_stream(1, device, ch): open the I/Q stream if it is not open, then the playback
+ * stream on "device". manage_stream(0, ...): close the playback stream only. The I/Q
+ * stream is closed only at shutdown (manage_stream_close_all).
+ */
+static int manage_stream_locked(int start_stop, int device, int channels)
+{
+    int status;
 
     if (channels > 2) {
         print_time();
@@ -338,91 +664,31 @@ static int manage_stream_locked(int start_stop, int device, int channels) {
                 line_number++, device, channels);
         channels = 2;
     }
+
     if (start_stop == TRUE) {
-        if (started == FALSE) {
+        status = iq_open_locked();
+        if (status != 0)
+            return status;
+        if (g_play_open) {
             print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. STARTED.  Device: %d, Channels %d\n",
-                    line_number++, device, channels);
-            print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. starting stream.  Device: %d, Channels %d\n",
-                line_number++, device, channels);
-            {
-                const PaDeviceInfo *outInfo = Pa_GetDeviceInfo(device);
-                if (outInfo == NULL) {
-                    print_time();
-                    fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. invalid output device %d\n",
-                        line_number++, device);
-                    return paInvalidDevice;
-                }
-                outputParameters.device = device;
-                /* Callback always writes two samples per frame. */
-                outputParameters.channelCount = 2;
-                outputParameters.sampleFormat = PA_SAMPLE_TYPE;
-                outputParameters.suggestedLatency = outInfo->defaultLowOutputLatency;
-                outputParameters.hostApiSpecificStreamInfo = NULL;
-            }
-            err = Pa_IsFormatSupported(&inputParameters, &outputParameters, 96000);
-            if (err != paNoError) {
-                const PaHostErrorInfo* format_error = Pa_GetLastHostErrorInfo();
-                print_time();
-                fprintf(G_fp_logfile, "[%d] Main Thread.  manage_stream.  Pa_IsFormatSupported FAILED. Device: %d, Channels %d, error: %s\n",
-                        line_number++, device, channels,
-                        (format_error && format_error->errorText) ? format_error->errorText : "");
-            }
-            else {
-                err = Pa_OpenStream(
-                    &stream,
-                    &inputParameters,
-                    &outputParameters,
-                    (int)mystate.samplerate,
-                    mystate.frames,
-                    0, /* paClipOff, */ /* we won't output out of range samples so don't bother clipping them */
-                    sdrAudioCallback,
-                    NULL);
-                if (err != paNoError) {
-                    const PaHostErrorInfo* lpError = Pa_GetLastHostErrorInfo();
-                    print_time();
-                    fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. Open Stream Failed: PA ERROR: %s\n",
-                        line_number++, (lpError && lpError->errorText) ? lpError->errorText : "");
-                    return err;
-                }
-                else {
-                    err = Pa_StartStream(stream);
-                    if (err != paNoError) {
-                        const PaHostErrorInfo* lpError = Pa_GetLastHostErrorInfo();
-                        print_time();
-                        fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. Start Stream Failed: PA ERROR: %s\n",
-                            line_number++, (lpError && lpError->errorText) ? lpError->errorText : "");
-                        Pa_CloseStream(stream);
-                    }
-                }
-            }
+            fprintf(G_fp_logfile, "[%d] manage_stream. start: playback already open\n",
+                line_number++);
+            return 0;
         }
-        if (err == paNoError) {
-            started = TRUE;
-        }
-    } else {
-        if (started == TRUE) {
-            print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. STARTED.  Device: %d, Channels %d\n",
-                line_number++, device, channels);
-            print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. Stoping Stream.  New device: %d, New Channels %d\n",
-                    line_number++, device, channels);
-            Pa_StopStream(stream);
-            Pa_CloseStream(stream);
-            started = FALSE;
-        } else {
-            print_time();
-            fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. start_stop: %d, started: %d\n",
-                    line_number++, start_stop, started);
-            err = 0;
-        }
+        return play_open_locked(device);
     }
-    status = err;
-    print_time();
-    fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream.  FINISHED. status: %d\n", line_number++, status);
-    return status;
+
+    if (g_play_open) {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. Stopping playback stream. New device: %d, New Channels %d\n",
+            line_number++, device, channels);
+        play_close_locked();
+    } else {
+        print_time();
+        fprintf(G_fp_logfile, "[%d] Main Thread. manage_stream. start_stop: %d, playback not open\n",
+                line_number++, start_stop);
+    }
+    return 0;
 }
 
 /*void Get_Pulse_Devices() {
@@ -599,7 +865,7 @@ int main(int argc, char **argv) {
     print_time();
     fprintf(G_fp_logfile, "[%d] main -> PortAudio Version: 0x%8X\n", line_number++, Pa_GetVersion());
     print_time();
-    fprintf(G_fp_logfile, "[%d] main -> recv %d.%d (TX mute w/o stream stop, AM lowpass + DC block, noise blanker fix, RX IQ from radio)\n", line_number++, VERSION_MAJOR, VERSION_MINOR);
+    fprintf(G_fp_logfile, "[%d] main -> recv %d.%d (I/Q stream kept open across audio switches, TX mute w/o stream stop, AM lowpass + DC block, noise blanker fix, RX IQ from radio)\n", line_number++, VERSION_MAJOR, VERSION_MINOR);
     print_time();
     fprintf(G_fp_logfile, "[%d] main -> PortAudio Version text: '%s'\n", line_number++,
             Pa_GetVersionInfo()->versionText);
@@ -718,7 +984,7 @@ int main(int argc, char **argv) {
     remote_phones_shutdown();
     /* recv 3.153 (as Pi): normal stop closes the stream (if open) and exits 0.
      * Audio_Device_Error is for start-up failures only (it exits with a pop-up). */
-    manage_stream(0, 0, 2);
+    manage_stream_close_all();
     Sleep(100);
     Pa_Terminate();
     exit(0);

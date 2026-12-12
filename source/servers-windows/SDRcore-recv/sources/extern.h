@@ -37,7 +37,7 @@
 // Release number is in the range of 0 to 9
 
 #define VERSION_MAJOR 3
-#define VERSION_MINOR 159   /* 3.158 (2026-11-30): Pi catch-up — FM receive filters and squelch, stored CW carrier (off unless CW_CARRIER=1), MSCC-VERSION tag. 3.157 (2026-11-29): servers create the logs folder before opening the log file.  3.159 (2026-12-11): server data folder %LocalAppData%\MSCC-AV\server (MSCC-AV rename). */
+#define VERSION_MINOR 161   /* 3.161 (2026-12-12): the I/Q input stream opens once at start and stays open; an audio switch closes and opens only the playback stream, so nothing reopens the radio's USB audio device on a switch. Playback open failures are logged with the device name. Same design as Pi and Ubuntu recv 3.161. 3.159 (2026-12-11): server data folder %LocalAppData%\MSCC-AV\server (MSCC-AV rename). 3.158 (2026-11-30): Pi catch-up — FM receive filters and squelch, stored CW carrier (off unless CW_CARRIER=1), MSCC-VERSION tag. 3.157 (2026-11-29): servers create the logs folder before opening the log file.  */
 /* 3.154 (2026-11-13): build-warning fixes, CMD_SET_BW_LOCUT unknown value keeps the low cut */
 #define VERSION_MS_SDRCORE_RECV ((((VERSION_MINOR) << 8) & 0xff00) | ((VERSION_MAJOR) & 0x00ff))
 

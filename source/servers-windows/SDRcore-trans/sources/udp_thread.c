@@ -509,6 +509,12 @@ void *UDP_Thread(void *my_param) {
                 G_audio_mode = DIGITAL_AUDIO;
                 stream_status = manage_stream(0, dev, ch);
                 stream_status = manage_stream(1, dev, ch);
+                if (stream_status != 0) {
+                    print_time();
+                    fprintf(G_fp_logfile,
+                        "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE DIGITAL digital mic open FAILED (status %d); I/Q keeps running, no mic\n",
+                        line_number++, stream_status);
+                }
                 print_time();
                 fprintf(G_fp_logfile,
                     "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE DIGITAL (line gain 2.0, no analog 16dB)\n",
@@ -521,17 +527,21 @@ void *UDP_Thread(void *my_param) {
                 G_audio_mode = OPERATOR_AUDIO;
                 stream_status = manage_stream(0, dev, ch);
                 stream_status = manage_stream(1, dev, ch);
+                if (stream_status != 0) {
+                    print_time();
+                    fprintf(G_fp_logfile,
+                        "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE OPERATOR operator mic open FAILED (status %d); I/Q keeps running, no mic\n",
+                        line_number++, stream_status);
+                }
                 break;
             }
             case REMOTE_AUDIO:
             case REMOTE_DIGITAL_AUDIO: {
-                /* I/Q + MSA1. No local mic → output-only. The callback fills from UDP. */
-                int ch = 0;
-                int dev = mic_dev(G_input_devices, G_input_device_index, &ch);
+                /* I/Q + MSA1. Remote opens no mic: the I/Q stream stays open and the callback fills from UDP. */
                 G_audio_mode = t_opcode_data;
                 remote_mic_reset_stream();   /* trans 3.158 (as Pi): start the remote mic fresh */
-                stream_status = manage_stream(0, dev, ch);
-                stream_status = manage_stream(1, dev, ch);
+                stream_status = manage_stream(0, 0, 2);   /* stop only: closes the mic stream, ignores the device */
+                stream_status = manage_stream(1, -1, 2);  /* I/Q stays open, no mic */
                 print_time();
                 fprintf(G_fp_logfile,
                     "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE %s done. stream_status=%d ready=%d\n",
