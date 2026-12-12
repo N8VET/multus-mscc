@@ -902,14 +902,14 @@
                   <!-- Column headers -->
                   <Grid DockPanel.Dock="Top" ColumnDefinitions="*,48,52,100,52,72,72,72"
                         Margin="6,4" Background="{DynamicResource UiInputFillBrush}">
-                    <TextBlock Grid.Column="0" Text="Name" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="1" Text="VFO" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="2" Text="Band" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="3" Text="Frequency" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="4" Text="Mode" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="5" Text="Low" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="6" Text="High" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
-                    <TextBlock Grid.Column="7" Text="CW" Foreground="{DynamicResource UiFaceTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="0" Text="Name" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="1" Text="VFO" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="2" Text="Band" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="3" Text="Frequency" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="4" Text="Mode" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="5" Text="Low" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="6" Text="High" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
+                    <TextBlock Grid.Column="7" Text="CW" Foreground="{DynamicResource UiInputTextBrush}" FontWeight="Bold" FontSize="11"/>
                   </Grid>
                   <ListBox ItemsSource="{Binding FavoritesForBand}"
                            SelectedItem="{Binding SelectedFavorite}"
