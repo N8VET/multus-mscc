@@ -41,14 +41,17 @@ public sealed class LinuxPhonePlayer : IDisposable, IRemotePhonePlayer
         var list = new List<(int, string, string, int, int)> { (-1, "Default playback", "", 0, 0) };
         try
         {
-            PortAudioNative.AddRef();
-            int n = PortAudioNative.Pa_GetDeviceCount();
-            for (int i = 0; i < n; i++)
+            lock (PortAudioNative.Gate)
             {
-                var info = PortAudioNative.Info(i);
-                if (info is { maxOutputChannels: > 0 } inf)
-                    list.Add((i, PortAudioNative.DeviceName(i), PortAudioNative.HostApiName(inf.hostApi),
-                        inf.maxInputChannels, inf.maxOutputChannels));
+                PortAudioNative.AddRef();
+                int n = PortAudioNative.Pa_GetDeviceCount();
+                for (int i = 0; i < n; i++)
+                {
+                    var info = PortAudioNative.Info(i);
+                    if (info is { maxOutputChannels: > 0 } inf)
+                        list.Add((i, PortAudioNative.DeviceName(i), PortAudioNative.HostApiName(inf.hostApi),
+                            inf.maxInputChannels, inf.maxOutputChannels));
+                }
             }
         }
         catch (Exception ex)
@@ -65,34 +68,39 @@ public sealed class LinuxPhonePlayer : IDisposable, IRemotePhonePlayer
         _channels = channels is 1 or 2 ? channels : 1;
         _jitter.PrebufferSamples = _rate * Math.Clamp(jitterMs, 20, 400) / 1000;
         Eq.SetSampleRate(_rate);
-        PortAudioNative.AddRef();
-        int dev = deviceIndex < 0 ? PortAudioNative.Pa_GetDefaultOutputDevice() : deviceIndex;
-        if (dev < 0)
-            throw new InvalidOperationException("No PortAudio output device.");
-        var info = PortAudioNative.Info(dev) ?? throw new InvalidOperationException("Bad output device.");
-        int ch = Math.Min(_channels, Math.Max(1, info.maxOutputChannels));
-        var sp = new PortAudioNative.StreamParameters
+        int dev;
+        int ch;
+        lock (PortAudioNative.Gate)
         {
-            device = dev,
-            channelCount = ch,
-            sampleFormat = PortAudioNative.Float32,
-            suggestedLatency = info.defaultLowOutputLatency,
-            hostApiSpecificStreamInfo = IntPtr.Zero,
-        };
-        IntPtr pOut = Marshal.AllocHGlobal(Marshal.SizeOf<PortAudioNative.StreamParameters>());
-        try
-        {
-            Marshal.StructureToPtr(sp, pOut, false);
-            int err = PortAudioNative.Pa_OpenStream(out _stream, IntPtr.Zero, pOut, _rate, 480,
-                0, IntPtr.Zero, IntPtr.Zero);
-            if (err != PortAudioNative.NoError)
-                throw new InvalidOperationException("Pa_OpenStream play: " + PortAudioNative.Err(err));
+            PortAudioNative.AddRef();
+            dev = deviceIndex < 0 ? PortAudioNative.Pa_GetDefaultOutputDevice() : deviceIndex;
+            if (dev < 0)
+                throw new InvalidOperationException("No PortAudio output device.");
+            var info = PortAudioNative.Info(dev) ?? throw new InvalidOperationException("Bad output device.");
+            ch = Math.Min(_channels, Math.Max(1, info.maxOutputChannels));
+            var sp = new PortAudioNative.StreamParameters
+            {
+                device = dev,
+                channelCount = ch,
+                sampleFormat = PortAudioNative.Float32,
+                suggestedLatency = info.defaultLowOutputLatency,
+                hostApiSpecificStreamInfo = IntPtr.Zero,
+            };
+            IntPtr pOut = Marshal.AllocHGlobal(Marshal.SizeOf<PortAudioNative.StreamParameters>());
+            try
+            {
+                Marshal.StructureToPtr(sp, pOut, false);
+                int err = PortAudioNative.Pa_OpenStream(out _stream, IntPtr.Zero, pOut, _rate, 480,
+                    0, IntPtr.Zero, IntPtr.Zero);
+                if (err != PortAudioNative.NoError)
+                    throw new InvalidOperationException("Pa_OpenStream play: " + PortAudioNative.Err(err));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pOut);
+            }
+            errStart();
         }
-        finally
-        {
-            Marshal.FreeHGlobal(pOut);
-        }
-        errStart();
         _run = true;
         int outCh = ch;
         _thread = new Thread(() => PlayLoop(outCh))
@@ -150,10 +158,13 @@ public sealed class LinuxPhonePlayer : IDisposable, IRemotePhonePlayer
         _thread = null;
         if (_stream != IntPtr.Zero)
         {
-            try { PortAudioNative.Pa_StopStream(_stream); } catch { /* ignore */ }
-            try { PortAudioNative.Pa_CloseStream(_stream); } catch { /* ignore */ }
-            _stream = IntPtr.Zero;
-            PortAudioNative.Release();
+            lock (PortAudioNative.Gate)
+            {
+                try { PortAudioNative.Pa_StopStream(_stream); } catch { /* ignore */ }
+                try { PortAudioNative.Pa_CloseStream(_stream); } catch { /* ignore */ }
+                _stream = IntPtr.Zero;
+                PortAudioNative.Release();
+            }
         }
     }
 

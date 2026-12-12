@@ -193,25 +193,32 @@ internal static class PortAudioNative
         (hostApiName ?? "").Contains("ALSA", StringComparison.OrdinalIgnoreCase);
 
     private static int _ref;
+    internal static readonly object Gate = new();
 
     public static void AddRef()
     {
-        if (Interlocked.Increment(ref _ref) == 1)
+        lock (Gate)
         {
-            int e = Pa_Initialize();
-            if (e != NoError)
+            if (Interlocked.Increment(ref _ref) == 1)
             {
-                Interlocked.Decrement(ref _ref);
-                throw new InvalidOperationException("PortAudio init: " + Err(e));
+                int e = Pa_Initialize();
+                if (e != NoError)
+                {
+                    Interlocked.Decrement(ref _ref);
+                    throw new InvalidOperationException("PortAudio init: " + Err(e));
+                }
             }
         }
     }
 
     public static void Release()
     {
-        if (Interlocked.Decrement(ref _ref) == 0)
+        lock (Gate)
         {
-            try { Pa_Terminate(); } catch { /* ignore */ }
+            if (Interlocked.Decrement(ref _ref) == 0)
+            {
+                try { Pa_Terminate(); } catch { /* ignore */ }
+            }
         }
     }
 }

@@ -46,14 +46,17 @@ public sealed class LinuxMicSender : IDisposable, IRemoteMicSender
         var list = new List<(int, string, string, int, int)> { (-1, "Default capture", "", 0, 0) };
         try
         {
-            PortAudioNative.AddRef();
-            int n = PortAudioNative.Pa_GetDeviceCount();
-            for (int i = 0; i < n; i++)
+            lock (PortAudioNative.Gate)
             {
-                var info = PortAudioNative.Info(i);
-                if (info is { maxInputChannels: > 0 } inf)
-                    list.Add((i, PortAudioNative.DeviceName(i), PortAudioNative.HostApiName(inf.hostApi),
-                        inf.maxInputChannels, inf.maxOutputChannels));
+                PortAudioNative.AddRef();
+                int n = PortAudioNative.Pa_GetDeviceCount();
+                for (int i = 0; i < n; i++)
+                {
+                    var info = PortAudioNative.Info(i);
+                    if (info is { maxInputChannels: > 0 } inf)
+                        list.Add((i, PortAudioNative.DeviceName(i), PortAudioNative.HostApiName(inf.hostApi),
+                            inf.maxInputChannels, inf.maxOutputChannels));
+                }
             }
         }
         catch (Exception ex)
@@ -72,45 +75,50 @@ public sealed class LinuxMicSender : IDisposable, IRemoteMicSender
         _ep = new IPEndPoint(addr, port);
         _udp = new UdpClient();
         _seq = 0;
-        PortAudioNative.AddRef();
-        int dev = deviceIndex < 0 ? PortAudioNative.Pa_GetDefaultInputDevice() : deviceIndex;
-        if (dev < 0)
-            throw new InvalidOperationException("No PortAudio capture device.");
-        var info = PortAudioNative.Info(dev) ?? throw new InvalidOperationException("Bad capture device.");
-        _inCh = info.maxInputChannels >= 1 ? 1 : 0;
-        if (_inCh < 1)
-            throw new InvalidOperationException("Capture device has no input channels.");
-        // Prefer mono; stereo if needed
-        int ch = info.maxInputChannels >= 1 ? Math.Min(2, info.maxInputChannels) : 1;
-        _inCh = ch;
-        var sp = new PortAudioNative.StreamParameters
+        int dev;
+        int ch;
+        lock (PortAudioNative.Gate)
         {
-            device = dev,
-            channelCount = ch,
-            sampleFormat = PortAudioNative.Float32,
-            suggestedLatency = info.defaultLowInputLatency,
-            hostApiSpecificStreamInfo = IntPtr.Zero,
-        };
-        IntPtr pIn = Marshal.AllocHGlobal(Marshal.SizeOf<PortAudioNative.StreamParameters>());
-        try
-        {
-            Marshal.StructureToPtr(sp, pIn, false);
-            int err = PortAudioNative.Pa_OpenStream(out _stream, pIn, IntPtr.Zero, sampleRate, FramesPerPacket,
-                0, IntPtr.Zero, IntPtr.Zero);
-            if (err != PortAudioNative.NoError)
-                throw new InvalidOperationException("Pa_OpenStream capture: " + PortAudioNative.Err(err));
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(pIn);
-        }
-        int e = PortAudioNative.Pa_StartStream(_stream);
-        if (e != PortAudioNative.NoError)
-        {
-            PortAudioNative.Pa_CloseStream(_stream);
-            _stream = IntPtr.Zero;
-            PortAudioNative.Release();
-            throw new InvalidOperationException("Pa_StartStream capture: " + PortAudioNative.Err(e));
+            PortAudioNative.AddRef();
+            dev = deviceIndex < 0 ? PortAudioNative.Pa_GetDefaultInputDevice() : deviceIndex;
+            if (dev < 0)
+                throw new InvalidOperationException("No PortAudio capture device.");
+            var info = PortAudioNative.Info(dev) ?? throw new InvalidOperationException("Bad capture device.");
+            _inCh = info.maxInputChannels >= 1 ? 1 : 0;
+            if (_inCh < 1)
+                throw new InvalidOperationException("Capture device has no input channels.");
+            // Prefer mono; stereo if needed
+            ch = info.maxInputChannels >= 1 ? Math.Min(2, info.maxInputChannels) : 1;
+            _inCh = ch;
+            var sp = new PortAudioNative.StreamParameters
+            {
+                device = dev,
+                channelCount = ch,
+                sampleFormat = PortAudioNative.Float32,
+                suggestedLatency = info.defaultLowInputLatency,
+                hostApiSpecificStreamInfo = IntPtr.Zero,
+            };
+            IntPtr pIn = Marshal.AllocHGlobal(Marshal.SizeOf<PortAudioNative.StreamParameters>());
+            try
+            {
+                Marshal.StructureToPtr(sp, pIn, false);
+                int err = PortAudioNative.Pa_OpenStream(out _stream, pIn, IntPtr.Zero, sampleRate, FramesPerPacket,
+                    0, IntPtr.Zero, IntPtr.Zero);
+                if (err != PortAudioNative.NoError)
+                    throw new InvalidOperationException("Pa_OpenStream capture: " + PortAudioNative.Err(err));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pIn);
+            }
+            int e = PortAudioNative.Pa_StartStream(_stream);
+            if (e != PortAudioNative.NoError)
+            {
+                PortAudioNative.Pa_CloseStream(_stream);
+                _stream = IntPtr.Zero;
+                PortAudioNative.Release();
+                throw new InvalidOperationException("Pa_StartStream capture: " + PortAudioNative.Err(e));
+            }
         }
         _run = true;
         int rate = sampleRate;
@@ -270,10 +278,13 @@ public sealed class LinuxMicSender : IDisposable, IRemoteMicSender
         _thread = null;
         if (_stream != IntPtr.Zero)
         {
-            try { PortAudioNative.Pa_StopStream(_stream); } catch { /* ignore */ }
-            try { PortAudioNative.Pa_CloseStream(_stream); } catch { /* ignore */ }
-            _stream = IntPtr.Zero;
-            PortAudioNative.Release();
+            lock (PortAudioNative.Gate)
+            {
+                try { PortAudioNative.Pa_StopStream(_stream); } catch { /* ignore */ }
+                try { PortAudioNative.Pa_CloseStream(_stream); } catch { /* ignore */ }
+                _stream = IntPtr.Zero;
+                PortAudioNative.Release();
+            }
         }
         try { _udp?.Dispose(); } catch { /* ignore */ }
         _udp = null;

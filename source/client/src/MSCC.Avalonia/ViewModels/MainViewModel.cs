@@ -4697,6 +4697,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var fav = SelectedFavorite;
+        if (IsConnected && !IsCalibrationOrIqSessionActive())
+            SaveLastUsedForCurrentBand();
         string band = NormalizeFavoriteBand(fav.Band, fav.FrequencyHz);
 
         // Local UI first
@@ -7398,6 +7400,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task ApplyFrequencyAsync(long hz, string reason)
     {
+        long oldHz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
+        string oldKey = FilterBandKey(oldHz);
+
         // Update local VFO state even when offline
         if (UseVfoA)
         {
@@ -7417,6 +7422,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (!string.Equals(BandText, "gen", StringComparison.OrdinalIgnoreCase) &&
             !reason.StartsWith("gen ", StringComparison.OrdinalIgnoreCase))
             _onGenBand = false;
+
+        string newKey = FilterBandKey(hz);
+        if (oldKey != newKey && !string.IsNullOrEmpty(oldKey)
+            && IsConnected
+            && !_suppressLastUsedSave
+            && !IsCalibrationOrIqSessionActive()
+            && !ReasonSkipsFilterBandChange(reason))
+        {
+            _lastUsedSaveTimer?.Stop();
+            SaveLastUsedBand(oldKey, oldHz);
+            LoadFiltersForActiveBand();
+        }
 
         if (IsConnected && hz > 0)
         {
@@ -7478,6 +7495,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         VfoBModeText = "FM";
     }
 
+    /// <summary>These tunes save and load filters themselves, or must not move the filter set.</summary>
+    private static bool ReasonSkipsFilterBandChange(string reason)
+    {
+        if (reason.StartsWith("band ", StringComparison.OrdinalIgnoreCase)) return true;
+        if (reason.StartsWith("fw-personality", StringComparison.OrdinalIgnoreCase)) return true;
+        if (reason.StartsWith("qrp-cal", StringComparison.OrdinalIgnoreCase)) return true;
+        if (reason.StartsWith("amp-cal", StringComparison.OrdinalIgnoreCase)) return true;
+        if (reason.StartsWith("tx-iq", StringComparison.OrdinalIgnoreCase)) return true;
+        if (reason.StartsWith("rx-iq", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     /// <summary>
     /// Last-used band memory is for MAIN on-air use only — not QRP/AMP cal or RX/TX IQ.
     /// </summary>
@@ -7527,9 +7556,28 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        long oldHz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
+        string oldKey = FilterBandKey(oldHz);
+        bool activeChanges = !UseVfoA;
+
         _vfoBFrequencyHz = _frequencyHz;
         VfoBDisplayMhz = FormatMhz(_frequencyHz);
+
+        bool bandChanged = false;
+        if (activeChanges)
+        {
+            string newKey = FilterBandKey(_vfoBFrequencyHz);
+            bandChanged = oldKey != newKey && IsConnected && !IsCalibrationOrIqSessionActive();
+            if (bandChanged)
+            {
+                _lastUsedSaveTimer?.Stop();
+                SaveLastUsedBand(oldKey, oldHz);
+            }
+        }
+
         VfoBModeText = ModeText;
+        if (bandChanged)
+            LoadFiltersForActiveBand();
         try
         {
             if (!UseVfoA)
@@ -7557,10 +7605,29 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        long oldHz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
+        string oldKey = FilterBandKey(oldHz);
+        bool activeChanges = UseVfoA;
+
         _frequencyHz = _vfoBFrequencyHz;
         UpdateFrequencyUi(_frequencyHz);
+
+        bool bandChanged = false;
+        if (activeChanges)
+        {
+            string newKey = FilterBandKey(_frequencyHz);
+            bandChanged = oldKey != newKey && IsConnected && !IsCalibrationOrIqSessionActive();
+            if (bandChanged)
+            {
+                _lastUsedSaveTimer?.Stop();
+                SaveLastUsedBand(oldKey, oldHz);
+            }
+        }
+
         ModeText = VfoBModeText;
         NotifyModeFlags();
+        if (bandChanged)
+            LoadFiltersForActiveBand();
         try
         {
             if (UseVfoA)
@@ -7593,15 +7660,30 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        long oldHz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
+        string oldKey = FilterBandKey(oldHz);
+
         long aHz = _frequencyHz;
         string aMode = ModeText ?? "";
+        string bMode = VfoBModeText ?? "";
         _frequencyHz = _vfoBFrequencyHz;
         UpdateFrequencyUi(_frequencyHz);
-        ModeText = VfoBModeText;
         _vfoBFrequencyHz = aHz;
         VfoBDisplayMhz = FormatMhz(aHz);
+
+        string newKey = FilterBandKey(UseVfoA ? _frequencyHz : _vfoBFrequencyHz);
+        bool bandChanged = oldKey != newKey && IsConnected && !IsCalibrationOrIqSessionActive();
+        if (bandChanged)
+        {
+            _lastUsedSaveTimer?.Stop();
+            SaveLastUsedBand(oldKey, oldHz);
+        }
+
+        ModeText = bMode;
         VfoBModeText = aMode;
         NotifyModeFlags();
+        if (bandChanged)
+            LoadFiltersForActiveBand();
         try
         {
             await PushActiveVfoToRadioAsync(force: false).ConfigureAwait(true);
@@ -7742,6 +7824,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         CoerceHighCutForMode("SelectVfo");
         AppendLog($"Select VFO {(useVfoA ? "A" : "B")}");
         await PushActiveVfoToRadioAsync(force: false).ConfigureAwait(true);
+        if (!IsCalibrationOrIqSessionActive())
+        {
+            _lastUsedSaveTimer?.Stop();
+            LoadFiltersForActiveBand();
+        }
         ScheduleSaveClientSettings();
         if (clearedSplit)
             StatusText = "Split off — VFO B selected";
@@ -7996,6 +8083,47 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ScheduleSaveClientSettings();
     }
 
+    /// <summary>Ham-band name, or GEN for any other frequency the last-used store accepts.</summary>
+    private static string FilterBandKey(long hz)
+    {
+        string name = BandNameForFrequency(hz);
+        if (name != "—")
+            return name;
+        if (hz is >= 10_000 and <= 60_000_000)
+            return "GEN";
+        return "";
+    }
+
+    /// <summary>Put the active VFO's saved filters for its current band on screen. Leave the screen alone when that slot is empty.</summary>
+    private void LoadFiltersForActiveBand()
+    {
+        long hz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
+        string key = FilterBandKey(hz);
+        if (string.IsNullOrEmpty(key))
+            return;
+        var (_, _, lo, hi, cw) = BandLastUsedStore.Load(key, forVfoB: !UseVfoA);
+        if (lo >= 0 || hi >= 0 || cw >= 0)
+        {
+            ApplyFilterIndices(
+                lo >= 0 ? lo : _lowCutIndex,
+                hi >= 0 ? hi : _highCutIndex,
+                cw >= 0 ? cw : _cwFilterIndex,
+                send: CanOperate());
+        }
+    }
+
+    /// <summary>Write the filters on screen into one band slot for the active VFO. Skips an empty mode.</summary>
+    private void SaveLastUsedBand(string band, long hz)
+    {
+        if (string.IsNullOrEmpty(band))
+            return;
+        string mode = UseVfoA ? (ModeText ?? "") : (VfoBModeText ?? "");
+        if (string.IsNullOrWhiteSpace(mode))
+            return;
+        BandLastUsedStore.Save(band, hz, mode, _lowCutIndex, _highCutIndex, _cwFilterIndex, forVfoB: !UseVfoA);
+        AppendLog($"SaveLastUsed: {(UseVfoA ? "VFOA" : "VFOB")} band={band} f={hz} mode={mode}");
+    }
+
     /// <summary>Persist last-used freq/mode/filters for the active VFO's current band.</summary>
     private void SaveLastUsedForCurrentBand()
     {
@@ -8006,23 +8134,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         long hz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
         if (hz <= 0) return;
 
-        string band = BandText ?? "";
-        if (string.IsNullOrWhiteSpace(band) || band is "—" or "?" or "-")
-            band = BandNameForFrequency(hz);
-        if (string.IsNullOrWhiteSpace(band) || band is "—" or "?" or "-")
+        string band = FilterBandKey(hz);
+        if (string.IsNullOrEmpty(band))
             return;
-        // GEN beacons: do not overwrite ham-band last-used
-        if (string.Equals(band, "gen", StringComparison.OrdinalIgnoreCase))
-            return;
-
-        string freqBand = BandNameForFrequency(hz);
-        if (!string.IsNullOrWhiteSpace(freqBand) && freqBand is not "—" and not "?" &&
-            !string.Equals(NormalizeBandLabel(freqBand), NormalizeBandLabel(band), StringComparison.OrdinalIgnoreCase))
-        {
-            AppendLog($"SaveLastUsed: BandText={band} but f={hz} is {freqBand} — saving under {freqBand}");
-            band = freqBand;
-            BandText = freqBand;
-        }
 
         string mode = UseVfoA ? (ModeText ?? "") : (VfoBModeText ?? "");
         if (string.IsNullOrWhiteSpace(mode))
@@ -8319,7 +8433,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (_radio == null)
             return;
 
-        string band = BandNameForFrequency(target.FrequencyHz);
+        string band = FilterBandKey(target.FrequencyHz);
         var (_, _, lastLow, lastHigh, lastCw) =
             BandLastUsedStore.Load(band, forVfoB: !UseVfoA);
         bool sendFilters = StartupTune.HasStoredFilters(lastLow, lastHigh, lastCw);
