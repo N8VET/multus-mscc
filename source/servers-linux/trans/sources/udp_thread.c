@@ -583,9 +583,8 @@ void *UDP_Thread(void *my_param) {
                         if (stream_status != 0) {
                             print_time();
                             fprintf(G_fp_logfile,
-                                "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE DIGITAL stream failed (%d) — output-only I/Q\n",
+                                "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE DIGITAL digital mic open FAILED (status %d); I/Q keeps running, no mic\n",
                                 line_number++, stream_status);
-                            stream_status = manage_stream(1, -1, 2);
                         }
                     }
                 }
@@ -646,8 +645,7 @@ void *UDP_Thread(void *my_param) {
                 /* I/Q + MSA1. Do not open VirtualB (R-Digital) or local phones mic. */
                 stream_status = manage_stream(0, G_digital_input_devices[dig_idx].device_index,
                     G_digital_input_devices[dig_idx].num_channels);
-                stream_status = manage_stream(1, G_input_devices[op_idx].device_index,
-                    G_input_devices[op_idx].num_channels);
+                stream_status = manage_stream(1, -1, 2);
                 print_time();
                 fprintf(G_fp_logfile,
                     "[%d] UDP Thread. CMD_SET_AUDIO_DEVICE %s done. op_idx=%d stream_status=%d ready=%d\n",
@@ -1477,10 +1475,9 @@ void *UDP_Thread(void *my_param) {
                     } else if (G_audio_mode == REMOTE_DIGITAL_AUDIO) {
                         print_time();
                         fprintf(G_fp_logfile,
-                            "[%d] UDP Thread. MODE voice + R-DIGITAL: I/Q + MSA1 (no VirtualB)\n",
+                            "[%d] UDP Thread. MODE voice + R-DIGITAL: I/Q + MSA1, no mic\n",
                             line_number++);
-                        manage_stream(1, G_input_devices[op_idx].device_index,
-                            G_input_devices[op_idx].num_channels);
+                        manage_stream(1, -1, 2);
                     } else if (dig_idx >= 0 && dig_idx < MAX_INPUT_DEVICES &&
                                dig_idx != NO_INPUT_DEVICE) {
                         dig_dev = G_digital_input_devices[dig_idx].device_index;
