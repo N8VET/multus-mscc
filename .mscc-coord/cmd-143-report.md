@@ -1,22 +1,18 @@
-# cmd-143 stop report — Pi arm64 MSCC-AV kit
-
-**STOP.** Step 5 failed. `mscc start` did not leave the three servers running. This order stopped there. No retry.
-
-**Servers right now: stopped.** Checked 2026-12-12T10:10:39-05:00. `pgrep -a 'ms-sdr|sdrcore|MSCC.Avalonia|MSCC-AV'` printed nothing. `ps -o pid,etime,cmd -C ms-sdr,sdrcore-recv,sdrcore-trans` printed a header and no processes.
+# cmd-143 report — Pi arm64 MSCC-AV kit (`mscc-av` 1.8.0-5)
 
 Host: Raspberry Pi, user `pi`. Repo: `/home/pi/src/multus-mscc`. Date: 2026-12-12.
 
-The client package **is installed**: `mscc-av` 1.8.0-5 arm64. `mscc` 1.0.116 arm64 is still installed. `mscc-avalonia` is `deinstall ok config-files` (rc). The new deb was **not** copied to `releases/pi-arm64/`. `releases/pi-arm64/mscc-avalonia_1.8.0-3_arm64.deb` was **not** moved.
+The first run stopped at step 5 and was committed as `031a652` (`cmd-143: stop report`, full hash `031a652ebc892d60ae237aec29241b72546a27ff`). The radio was unplugged. `sdrcore-recv` and `sdrcore-trans` exited on audio init, and `ms-sdr` did not stay up. Stew connected the radio and resumed this order at step 5. Steps 0 through 4 were not redone. `mscc-av` 1.8.0-5 was already installed. HEAD at the resume was `031a652` on top of brief `5069457`, `main...origin/main [ahead 2]`. That HEAD was accepted in place of the step 0 values.
+
+On the resume, before `mscc start`, `arecord -l` showed card 3 `IQ [Multus IQ]`. `mscc start` then left all three servers running. The deb is in `releases/pi-arm64/`. `mscc-avalonia_1.8.0-3_arm64.deb` is in `releases/_old/`.
 
 No launch of MSCC-AV. No Connect. No radio session. No pull, no merge, no rebase, no push. No `.deb` committed. `~/.config` was only read. The servers deb was not rebuilt. No server code was edited. `kit-versions.md` and the release docs were not edited. No code was edited. `Avalonia.aip` was not in `git status` and was not touched. No `Avalonia.aip.bak-*` file is in the tree. No `kill`, no `pkill`, and no `systemctl` start, stop, enable, or disable of any MSCC process. The only `systemctl` commands were the read-only `is-enabled` and `status` queries in steps 0 and 4. `mscc-station` and other trees under `~/src` were not touched.
 
-## What failed
+## First stop (commit `031a652`)
 
-Step 5. `mscc start` exited 0 and printed warnings that `sdrcore-recv` and `sdrcore-trans` may have exited. It reported `ms-sdr` started as pid 7248. The following `mscc status` showed `sdrcore-recv` stopped, `sdrcore-trans` stopped, and `ms-sdr` running (pid 7248) in the first block, then `ms-sdr: stopped` in the Servers block. `pgrep` then printed nothing. The three servers were down.
+`mscc start` on the first run exited 0 and printed warnings that `sdrcore-recv` and `sdrcore-trans` may have exited. It reported `ms-sdr` started as pid 7248. `mscc status` then showed recv and trans stopped. `ms-sdr` was gone by `pgrep`. The order stopped. No retry. Servers were left stopped.
 
-Not retried. Not killed.
-
-Last 10 lines of `/home/pi/mscc/logs/sdrcore-recv.stdout` (7758 lines in the file):
+Last 10 lines of `/home/pi/mscc/logs/sdrcore-recv.stdout` from that start:
 
 ```
 ALSA lib pcm.c:2722:(snd_pcm_open_noupdate) Unknown PCM cards.pcm.modem
@@ -31,7 +27,7 @@ Expression 'PaAlsaStream_Configure( stream, inputParameters, outputParameters, s
 [0] Open_log_file -> Finished: /home/pi/.local/mscc/sdrcore-recv.log
 ```
 
-Last 10 lines of `/home/pi/mscc/logs/sdrcore-trans.stdout` (7705 lines in the file):
+Last 10 lines of `/home/pi/mscc/logs/sdrcore-trans.stdout` from that start:
 
 ```
 ALSA lib pcm_direct.c:1257:(snd1_pcm_direct_initialize_slave) requested or auto-format is not available
@@ -46,37 +42,14 @@ Open_log_file
 [0] Open_log_file. Finished: /home/pi/.local/mscc/sdrcore-trans.log
 ```
 
-Last 10 lines of `/home/pi/mscc/logs/ms-sdr.stdout` (23 lines in the file). These lines do not name an error:
+The step 3 `mscc status`, while the servers were still running and before the install, already had three WARNs: `mscc 1.0.116: newer available (1.0.119+zero1 in R12-11-0)`, no PortAudio name containing Proficio/Multus, and Proficio control USB not seen. The resume `mscc status` still has the package WARN. The Proficio/Multus and USB WARNs are gone. `arecord -l` on the resume:
 
 ```
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
-[0] Open_log_file. Finished -> /home/pi/.local/mscc/ms-sdr.log
+card 2: S3 [Sound Blaster Play! 3], device 0: USB Audio [USB Audio]
+card 3: IQ [Multus IQ], device 0: USB Audio [USB Audio]
 ```
 
-Earlier in that same 23-line file, before those last 10 lines, ms-sdr had printed twice:
-
-```
-[ms-sdr] Kenwood CAT PTY ready: /home/pi/ms-sdr-cat -> /dev/pts/0
-[ms-sdr] Point digital apps at: /home/pi/ms-sdr-cat
-```
-
-`~/sdrcore-recv.log`, `~/sdrcore-trans.log`, and `~/ms-sdr.log` do not exist. The stdout lines point at `/home/pi/.local/mscc/sdrcore-recv.log` and `/home/pi/.local/mscc/sdrcore-trans.log`. Those files were not opened for this report.
-
-The step 3 `mscc status`, while the three servers were still running, already had the same three WARNs that step 5 printed again: `mscc 1.0.116: newer available (1.0.119+zero1 in R12-11-0)`, no PortAudio name containing Proficio/Multus, and Proficio control USB not seen. Those three WARNs were present before the install.
-
-## Steps done and not done
-
-Done: step 0, step 1, step 2, step 3, step 4, step 5 (start failed; stopped).
-
-Not done: step 6 and step 7. The printable test checklist was not reached. Do not launch MSCC-AV against this stopped server set as the cmd-143 test.
+Steps 6 and 7 were not done on the first run. The scratch deb stayed in `testing/arm64/`. This resume did those steps.
 
 ## Pre-check (step 0)
 
@@ -105,7 +78,7 @@ fe1c373 cmd-142: report
 
 `git status -sb`: `## main...origin/main [ahead 1]`. `git status --short` was empty. HEAD was `5069457dc987f095782c689ef9a699cad4f8ca9e`.
 
-These existed: `.mscc-coord/cmd-142-report.md`, `.mscc-coord/cmd-139-report.md`, `.mscc-coord/cmd-133-report.md`, this brief, `source/client/build/build-mscc-av-deb.ps1`, `source/client/packaging/mscc-av/DEBIAN/control`, `source/client/packaging/mscc-av/usr/share/mscc-av/bin/mscc-av-remote-audio.sh`, `releases/pi-arm64/mscc_1.0.116_arm64.deb`, `releases/pi-arm64/mscc-avalonia_1.8.0-3_arm64.deb`, and the folder `releases/_old/`.
+These existed: `.mscc-coord/cmd-142-report.md`, `.mscc-coord/cmd-139-report.md`, `.mscc-coord/cmd-133-report.md`, the brief, `source/client/build/build-mscc-av-deb.ps1`, `source/client/packaging/mscc-av/DEBIAN/control`, `source/client/packaging/mscc-av/usr/share/mscc-av/bin/mscc-av-remote-audio.sh`, `releases/pi-arm64/mscc_1.0.116_arm64.deb`, `releases/pi-arm64/mscc-avalonia_1.8.0-3_arm64.deb`, and the folder `releases/_old/`.
 
 `grep -E '^(Package|Version|Architecture|Replaces|Conflicts|Provides):' source/client/packaging/mscc-av/DEBIAN/control`:
 
@@ -175,7 +148,7 @@ mscc-avalonia 1.8.0-3 arm64 install ok installed
 50	MSCC_Remote_TX.monitor	PipeWire	float32le 2ch 48000Hz	SUSPENDED
 ```
 
-`ls -la --time-style=full-iso` of the config folders. `~/.config/MSCC-AV` was absent:
+`ls -la --time-style=full-iso` of the config folders at step 0. `~/.config/MSCC-AV` was absent:
 
 ```
 ls: cannot access '/home/pi/.config/MSCC-AV': No such file or directory
@@ -196,7 +169,9 @@ drwxrwxr-x  2 pi pi 4096 2026-12-03 15:36:43.205559707 -0500 host
 drwxrwxr-x  2 pi pi 4096 2026-12-03 17:17:49.083669161 -0500 skins
 ```
 
-`releases/_old/` held `mscc-avalonia_1.8.0-2_arm64.deb` (43074122 bytes, 2026-12-02 20:21:34.732558221 -0500). `releases/pi-arm64/` held `INSTALL.md`, `README.md`, `mscc_1.0.116_arm64.deb` (998996 bytes), and `mscc-avalonia_1.8.0-3_arm64.deb` (43064830 bytes, 2026-12-03 15:29:22.030527681 -0500). `testing/arm64/` held `mscc_1.0.116_arm64.deb`, `mscc-avalonia_1.8.0-2_arm64.deb`, and `mscc-avalonia_1.8.0-3_arm64.deb`. None of those debs are tracked.
+The same listing, including every timestamp, was printed again after the install (step 4) and again after steps 5 and 6. `~/.config/MSCC-AV` is still absent.
+
+At step 0, `releases/_old/` held `mscc-avalonia_1.8.0-2_arm64.deb` (43074122 bytes). `releases/pi-arm64/` held `INSTALL.md`, `README.md`, `mscc_1.0.116_arm64.deb` (998996 bytes), and `mscc-avalonia_1.8.0-3_arm64.deb` (43064830 bytes). `testing/arm64/` held `mscc_1.0.116_arm64.deb`, `mscc-avalonia_1.8.0-2_arm64.deb`, and `mscc-avalonia_1.8.0-3_arm64.deb`.
 
 ## Step 1
 
@@ -211,13 +186,9 @@ Read `source/client/build/build-mscc-av-deb.ps1`. It reads `Version` from `sourc
 
 ## Step 2 — build
 
-`pwsh -NoProfile -File source/client/build/build-mscc-av-deb.ps1 -Arch arm64` exited 0. The script printed:
+`pwsh -NoProfile -File source/client/build/build-mscc-av-deb.ps1 -Arch arm64` exited 0. The script printed version `1.8.0-5`, arch `arm64 (linux-arm64)`, and:
 
 ```
-=== mscc-av deb builder ===
-  version: 1.8.0-5
-  arch:    arm64 (linux-arm64)
-  out:     /home/pi/src/multus-mscc/testing/arm64/mscc-av_1.8.0-5_arm64.deb
 OK: /home/pi/src/multus-mscc/testing/arm64/mscc-av_1.8.0-5_arm64.deb
   size: 41.1 MB
 ```
@@ -230,7 +201,7 @@ Deb: `testing/arm64/mscc-av_1.8.0-5_arm64.deb`. Size `43066824` bytes. mtime `20
 276609b0bc7c20fba0d5dae6e206599ee97de919cda5e02aed4e10e3158f4202  testing/arm64/mscc-av_1.8.0-5_arm64.deb
 ```
 
-`dpkg-deb -f` :
+`dpkg-deb -f` on the scratch deb:
 
 ```
 Package: mscc-av
@@ -253,11 +224,11 @@ Provides: mscc-avalonia
 
 `dpkg-deb -e` into `/tmp/cmd143-ctrl`: `postinst` and `postrm` were `-rwxr-xr-x`. `/tmp/cmd143-ctrl` was deleted.
 
-`dpkg-deb -x` into `/tmp/cmd143-x`, then `readelf -h` on `opt/mscc-av/MSCC-AV`: **Machine: AArch64** (ELF64, DYN). `/tmp/cmd143-x` was deleted.
+`dpkg-deb -x` into `/tmp/cmd143-x`, then `readelf -h` on the packed `opt/mscc-av/MSCC-AV`: **Machine: AArch64** (ELF64, DYN). `/tmp/cmd143-x` was deleted.
 
 `git diff --stat` was empty. `git status --short` was empty.
 
-## Step 3 — stop
+## Step 3 — stop (first run)
 
 `mscc stop` exited 0:
 
@@ -273,19 +244,11 @@ Stopping sdrcore-recv (pid 2496) ...
 Still running (if any):
 ```
 
-`mscc status` exited 0. Server lines:
-
-```
-  sdrcore-recv: stopped
-  sdrcore-trans: stopped
-  ms-sdr: stopped
-```
-
-Versions block at that moment: `mscc: 1.0.116`, `mscc-avalonia: 1.8.0-3`, `ms-sdr: 3.227`, `sdrcore-recv: 3.160`, `sdrcore-trans: 3.167`. Summary: `MSCC status: OK with 3 WARN`, `FAIL=0  WARN=3  (exit 0)`. The three WARNs are the ones named under "What failed".
+`mscc status` exited 0. Server lines: `sdrcore-recv: stopped`, `sdrcore-trans: stopped`, `ms-sdr: stopped`. Versions: `mscc: 1.0.116`, `mscc-avalonia: 1.8.0-3`, `ms-sdr: 3.227`, `sdrcore-recv: 3.160`, `sdrcore-trans: 3.167`. Summary: `MSCC status: OK with 3 WARN`, `FAIL=0  WARN=3  (exit 0)`.
 
 `pgrep -a 'ms-sdr|sdrcore|MSCC.Avalonia|MSCC-AV'` printed nothing (exit 1).
 
-## Step 4 — install
+## Step 4 — install (first run)
 
 The password prompt was shown on the Pi desktop at **2026-12-12 10:06:14 EST** (`2026-12-12T10:06:14-05:00`), immediately before:
 
@@ -295,19 +258,9 @@ pkexec apt install -y /home/pi/src/multus-mscc/testing/arm64/mscc-av_1.8.0-5_arm
 
 Install exit code: **0**.
 
-apt printed `Installing: mscc-av` and `REMOVING: mscc-avalonia`. Download size `0 B / 43.1 MB`. debconf could not open Dialog, Readline, or Teletype (no controlling tty) and fell back to Noninteractive. Setup printed:
+apt printed `Installing: mscc-av` and `REMOVING: mscc-avalonia`. debconf could not open Dialog, Readline, or Teletype (no controlling tty) and fell back to Noninteractive. Setup printed `Setting up mscc-av (1.8.0-5)` and `mscc-av installed. Menu: MSCC -> MSCC-AV (or run: mscc-av)`. apt also listed packages it said were no longer required. `apt autoremove` was not run.
 
-```
-Setting up mscc-av (1.8.0-5) ...
-mscc-av installed. Menu: MSCC -> MSCC-AV (or run: mscc-av)
-Remote Digital audio: MSCC_Remote_RX / MSCC_Remote_TX (made at login).
-  WSJT-X Input = MSCC_Remote_RX.monitor, Output = MSCC_Remote_TX
-Start servers first with MSCC Start, then open MSCC-AV.
-```
-
-apt also listed packages it said were no longer required. `apt autoremove` was not run.
-
-`dpkg-query -W -f='${Package} ${Version} ${Architecture} ${Status}\n' mscc mscc-av mscc-avalonia` (exit 0):
+`dpkg-query` after install (exit 0):
 
 ```
 mscc 1.0.116 arm64 install ok installed
@@ -315,7 +268,7 @@ mscc-av 1.8.0-5 arm64 install ok installed
 mscc-avalonia 1.8.0-3 arm64 deinstall ok config-files
 ```
 
-`mscc-avalonia` is `deinstall ok config-files` (rc), not absent.
+`mscc-avalonia` is `deinstall ok config-files` (rc). The same three lines were still true at the resume. The resume did not install again.
 
 `ls -l` of the three installed files, all `-rwxr-xr-x`:
 
@@ -353,7 +306,7 @@ mscc-volume.desktop
 
 `strings /opt/mscc-av/MSCC-AV.dll | grep -c 'MSCC-AV'` printed `1528`. The binary was not run.
 
-`strings` on `$HOME/mscc/` (not executed):
+`strings` on `$HOME/mscc/` and on `/usr/share/mscc/binaries/` (not executed):
 
 ```
 MSCC-VERSION ms-sdr 3.227
@@ -361,79 +314,143 @@ MSCC-VERSION ms-sdr 3.227
 @MSCC-VERSION sdrcore-trans 3.167
 ```
 
-`strings` on `/usr/share/mscc/binaries/` (not executed). Same three tags. The recv and trans lines have the leading `@` on the same line as the tag. `mscc.sh`, `mscc-status-report`, and `psoc-bootloader` have no `MSCC-VERSION` line.
+The recv and trans lines have the leading `@` on the same line as the tag. `mscc.sh`, `mscc-status-report`, and `psoc-bootloader` have no `MSCC-VERSION` line.
 
 Remote audio after install. Nothing was started, restarted, enabled, or disabled by this order:
 
 - `systemctl --global is-enabled mscc-av-remote-audio.service` printed `enabled` (exit 0).
 - `systemctl --global is-enabled mscc-avalonia-remote-audio.service` printed `not-found` (exit 4).
-- `systemctl --user status mscc-av-remote-audio.service --no-pager`: loaded and enabled, **inactive (dead)**. That is not a failure of this order. **Starts at next login.**
-- `MSCC_Remote_RX` and `MSCC_Remote_TX` still exist from the old unit. Sinks and the `.monitor` sources are still `SUSPENDED`, same ids 45 and 50 as step 0.
+- `systemctl --user status mscc-av-remote-audio.service --no-pager`: loaded and enabled, **inactive (dead)**. **Starts at next login.**
+- `MSCC_Remote_RX` and `MSCC_Remote_TX` still exist from the old unit. Sinks and the `.monitor` sources were still `SUSPENDED`, same ids 45 and 50 as step 0.
 
-`ls -la --time-style=full-iso` of `~/.config/MSCC`, `~/.config/MSCC-Avalonia`, and `~/.config/MSCC-AV` after install matched the step 0 listing, including every timestamp. `~/.config/MSCC-AV` is still absent. The step 4 listing is the same text as the step 0 listing above. Nothing under `~/.config/MSCC`, `~/.config/MSCC-Avalonia`, `~/.config/MSCC-AV`, or `~/.local/mscc` was created, edited, or deleted by this order. The package `postinst` ran as part of `apt install`.
+Nothing under `~/.config/MSCC`, `~/.config/MSCC-Avalonia`, `~/.config/MSCC-AV`, or `~/.local/mscc` was created, edited, or deleted by hand. The package `postinst` ran as part of `apt install`. `mscc start` on the resume is the ordered server start.
 
-## Step 5 — start (failed)
+## Step 5 — start (resume, radio connected)
 
-`mscc start` exited 0:
+Checked at resume, before start: no `ms-sdr`, `sdrcore-recv`, `sdrcore-trans`, `MSCC.Avalonia`, or `MSCC-AV` process. `arecord -l` showed card 3 `IQ [Multus IQ]`.
+
+`mscc start` at `2026-12-12T10:29:40-05:00` exited 0:
 
 ```
 MSCC start — /home/pi/mscc
 ALSA operator levels (re-apply 100% every start — not .asoundrc):
   ALSA card 2 → 100%/unmute (amixer)
 Starting sdrcore-recv ...
-  WARNING: sdrcore-recv may have exited — check /home/pi/mscc/logs/sdrcore-recv.stdout and ~/*.log
+  sdrcore-recv started (pid 7756)
 Starting sdrcore-trans ...
-  WARNING: sdrcore-trans may have exited — check /home/pi/mscc/logs/sdrcore-trans.stdout and ~/*.log
+  sdrcore-trans started (pid 7779)
 Starting ms-sdr ...
-  ms-sdr started (pid 7248)
+  ms-sdr started (pid 7800)
 
 Running:
-7248 /home/pi/mscc/ms-sdr
-
-Stdout logs: /home/pi/mscc/logs/
-App logs:    ~/sdrcore-recv.log  ~/sdrcore-trans.log  ~/ms-sdr.log
+7756 /home/pi/mscc/sdrcore-recv
+7779 /home/pi/mscc/sdrcore-trans
+7800 /home/pi/mscc/ms-sdr
 ```
 
-`mscc status` exited 0. First block:
+`mscc status` exited 0. First block and Servers block both showed all three running:
 
 ```
-  sdrcore-recv: stopped
-  sdrcore-trans: stopped
-  ms-sdr: running (pid 7248)
+  sdrcore-recv: running (pid 7756)
+  sdrcore-trans: running (pid 7779)
+  ms-sdr: running (pid 7800)
 ```
 
-Versions block then: `mscc: 1.0.116`, `mscc-avalonia: not installed`, `ms-sdr: 3.227`, `sdrcore-recv: 3.160`, `sdrcore-trans: 3.167`. It did not list `mscc-av`. Servers block:
+Versions: `mscc: 1.0.116`, `mscc-avalonia: not installed`, `ms-sdr: 3.227`, `sdrcore-recv: 3.160`, `sdrcore-trans: 3.167`. It did not list `mscc-av`. PortAudio saw 30 devices. Proficio/Multus names were present. USB control device present, serial `0904032824220D10`. Summary: `MSCC status: OK with 1 WARN`, `FAIL=0  WARN=1  (exit 0)`. The one WARN is `mscc 1.0.116: newer available (1.0.119+zero1 in R12-11-0)`.
+
+`pgrep -a 'ms-sdr|sdrcore'`:
 
 ```
-        sdrcore-recv: stopped
-        sdrcore-trans: stopped
-        ms-sdr: stopped
+7756 /home/pi/mscc/sdrcore-recv
+7779 /home/pi/mscc/sdrcore-trans
+7800 /home/pi/mscc/ms-sdr
 ```
 
-Summary again: `OK with 3 WARN`, `FAIL=0  WARN=3  (exit 0)`. PortAudio device count was 28 in this status (27 in the step 3 status).
+`pgrep -a 'MSCC.Avalonia|MSCC-AV'` printed nothing. Elapsed at that check was about 3 seconds, 2 seconds, and 1 second. They were still those three pids at step 7 (elapsed about 26, 25, and 24 seconds).
 
-`pgrep -a 'ms-sdr|sdrcore'` printed nothing (exit 1). `pgrep -a 'MSCC.Avalonia|MSCC-AV'` printed nothing. `ps -o pid,etime,cmd -C ms-sdr,sdrcore-recv,sdrcore-trans` printed no processes.
+MSCC-AV was not launched. No Connect.
 
-Stopped. Did not run `mscc start` again.
+## Step 6 — deb placement
 
-## Not done (steps 6 and 7)
+`releases/_old/` existed. Moved only `releases/pi-arm64/mscc-avalonia_1.8.0-3_arm64.deb` into it. Left `releases/pi-arm64/mscc_1.0.116_arm64.deb` where it was.
 
-`releases/pi-arm64/` is unchanged. It still holds `mscc_1.0.116_arm64.deb` and `mscc-avalonia_1.8.0-3_arm64.deb`. The new deb is only the scratch copy:
+Copied `testing/arm64/mscc-av_1.8.0-5_arm64.deb` to `releases/pi-arm64/`. The scratch copy is still in `testing/arm64/`.
 
-`testing/arm64/mscc-av_1.8.0-5_arm64.deb` (`43066824` bytes, sha256 `276609b0bc7c20fba0d5dae6e206599ee97de919cda5e02aed4e10e3158f4202`).
+`sha256sum` of both copies:
 
-`releases/pi-arm64/README.md`, `releases/pi-arm64/INSTALL.md`, `source/client/kit-versions.md`, and `CHANGELOG.md` were not edited. They still name `mscc-avalonia` 1.8.0-3.
+```
+276609b0bc7c20fba0d5dae6e206599ee97de919cda5e02aed4e10e3158f4202  testing/arm64/mscc-av_1.8.0-5_arm64.deb
+276609b0bc7c20fba0d5dae6e206599ee97de919cda5e02aed4e10e3158f4202  releases/pi-arm64/mscc-av_1.8.0-5_arm64.deb
+```
 
-Before this report file, `git status --short` was empty and `git log --oneline -1` was still `5069457 cmd-143 brief: Pi arm64 MSCC-AV kit (mscc-av 1.8.0-5)`.
+`cmp` of the official copy against the scratch copy reported equal bytes. `dpkg-deb -f` on `releases/pi-arm64/mscc-av_1.8.0-5_arm64.deb`:
 
-`~/.config` was not listed again after step 4. Nothing after that step writes settings. The step 4 listing matched step 0.
+```
+Package: mscc-av
+Version: 1.8.0-5
+Architecture: arm64
+```
+
+`git status --ignored --short releases/`:
+
+```
+!! releases/_old/
+!! releases/pi-arm64/mscc-av_1.8.0-5_arm64.deb
+!! releases/pi-arm64/mscc_1.0.116_arm64.deb
+```
+
+`git status --short` was empty. No `.deb` was `git add`ed.
+
+Not edited: `releases/pi-arm64/README.md`, `releases/pi-arm64/INSTALL.md`, `source/client/kit-versions.md`, `CHANGELOG.md`. They still name `mscc-avalonia` 1.8.0-3.
+
+`releases/pi-arm64/` now holds `INSTALL.md`, `README.md`, `mscc_1.0.116_arm64.deb` (998996 bytes), and `mscc-av_1.8.0-5_arm64.deb` (43066824 bytes, mtime `2026-12-12 10:05:03.707723040 -0500`). `releases/_old/` holds `mscc-avalonia_1.8.0-2_arm64.deb` and `mscc-avalonia_1.8.0-3_arm64.deb` (mtime of the 1.8.0-3 file unchanged: `2026-12-03 15:29:22.030527681 -0500`).
+
+## Step 7
+
+`pgrep -a 'MSCC.Avalonia|MSCC-AV'` printed nothing. The three servers were still running as pids 7756, 7779, and 7800.
+
+`git status --short` was empty. `git log --oneline -1` was `031a652 cmd-143: stop report`. That is the accepted resume HEAD. The original step 7 line that names the brief commit is the pre-report HEAD from the first run (`5069457`), which is `HEAD~1` of `031a652`.
+
+`~/.config` after steps 5 and 6 matched the step 0 listing, including every timestamp. `~/.config/MSCC-AV` is still absent.
 
 ## Report commit
 
-This commit. Message: `cmd-143: stop report`. Not pushed.
+This commit. Message: `cmd-143: report`. It follows stop report `031a652ebc892d60ae237aec29241b72546a27ff`. Not pushed.
 
-## Still for a later order
+## Release to-do
 
-The Pi kit docs (`releases/pi-arm64/README.md` and `INSTALL.md`), `source/client/kit-versions.md` (`pi-servers=` still names `mscc-avalonia` 1.8.0-3), the Ubuntu kit docs, the kit number, and the GitHub Release uploads are decided and done at release. This order did not put `mscc-av_1.8.0-5_arm64.deb` into `releases/pi-arm64/` and did not move `mscc-avalonia_1.8.0-3_arm64.deb` to `releases/_old/`.
+The Pi kit docs (`releases/pi-arm64/README.md` and `INSTALL.md`), `source/client/kit-versions.md` (`pi-servers=` still names `mscc-avalonia` 1.8.0-3), the Ubuntu kit docs, the kit number, and the GitHub Release uploads are decided and done at release. Stew uploads the Pi packages (`mscc_1.0.116_arm64.deb` and `mscc-av_1.8.0-5_arm64.deb`) to the GitHub release from the Pi.
 
-`mscc status` after the install listed `mscc-avalonia: not installed` and did not list `mscc-av`. The installed `mscc` package is 1.0.116, built before cmd-135. That report-text gap needs a servers deb rebuild at release. This order did not rebuild it.
+`mscc status` does not list `mscc-av` in its package list on the Pi. After the install and again on the successful start it printed `mscc-avalonia: not installed` and did not name `mscc-av`. `mscc` 1.0.116 was built before cmd-135. That is a report-text gap and needs a servers deb rebuild at release. This order did not rebuild the servers deb.
+
+## Printable test checklist for Stew (on the Pi, after Build finishes)
+
+Before you start: `dpkg -l mscc mscc-av` shows `mscc` 1.0.116 and `mscc-av` 1.8.0-5 (arm64). `mscc status` shows the three servers running.
+
+**Launch and settings**
+- [ ] Start **MSCC-AV** from the menu (the MSCC menu entry is named MSCC-AV now). It opens.
+- [ ] Your old settings carried over (host, skin, and the sticky values). They were copied from `~/.config/MSCC-Avalonia/` into `~/.config/MSCC-AV/` on this first start. The old folder is still there, unchanged.
+- [ ] Connect to 127.0.0.1 port 8888. RX audio is present.
+
+**Favorites headers (cmd-141)**
+- [ ] Open the Favorites tab. The eight column headers are the same light color as the saved favorite rows and easy to read.
+- [ ] Switch skins (Classic and one other). The headers stay readable.
+
+**Filters (cmd-137 and cmd-139)**
+- [ ] VFO A on 40m and VFO B on 20m each keep their own filters when you click between them.
+- [ ] Changing band with the band buttons loads that band's filters.
+- [ ] Tune from 40m to AM broadcast (about 1000 kHz), shortwave, and CB. All of them share one off-band filter set. Tune back to 40m and the 40m filters return.
+- [ ] Cross a band edge (7.299 to 7.301 MHz). The filters follow.
+- [ ] A>B, B>A, and A<>B load the right filters.
+
+**Remote audio (cmd-139 lock fix)**
+- [ ] Turn Remote audio on, off, on, off several times. MSCC-AV stays running, no crash.
+- [ ] Leave Remote audio on for a minute. It keeps running.
+- [ ] `systemctl --user status mscc-av-remote-audio.service` shows active after the next login (if it was inactive right after the install).
+- [ ] Known and not part of this order: switching audio paths can freeze the waterfall (the I/Q reopen item on the wish list). Selecting Phones again brings it back.
+
+**Close and reopen**
+- [ ] Close MSCC-AV and reopen it. Filters and settings are right before and after Connect.
+
+**Then**
+- [ ] Release to-do (not now): Pi kit docs, `kit-versions.md`, the kit number, and the GitHub Release uploads from the Pi at release time.
