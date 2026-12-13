@@ -15,6 +15,7 @@ Actual Installer Free 10.10 project for MSCC-AV. The setup installs to `C:\mscc-
 - `init-files` (including `init-files\power.ini`) from `source\servers-windows\init-files`. `Black Pill Firmware` bins from `source\firmware\black-pill` plus tools from `source\firmware\programmers\windows\stm32-flash`. `utilities` from `source\firmware\utilities`. The four VC++ redistributable exes in `utilities\` are not staged. `bootloader.exe`, `Bootloader_Utils.dll` and `CyUSB.dll` stay.
 - `PSoC Firmware` shipping `.hex` and `.cyacd` from `source\firmware\radio-psoc\` `release` or `Release` folders. `Keyer Firmware` from `source\firmware\keyer\Release\` plus `source\firmware\programmers\windows\keyer-flash\`.
 - `factory` from the repo-root `factory` folder, without `factory\README.md`
+- `utilities\vc_redist.x86.exe`, `utilities\vcredist_x86.exe`, `Black Pill Firmware\stm32-bootloader-flash.ps1` and `factory\README.md`.
 
 A loose `power.ini` at the stage root is excluded. `init-files\power.ini` is included. Uninstall removes only the files the installer put in `C:\mscc-av`. `%LocalAppData%\MSCC-AV` is kept.
 

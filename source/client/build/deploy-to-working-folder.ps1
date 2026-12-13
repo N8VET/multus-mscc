@@ -6,6 +6,7 @@
 # and -NoShortcut was not passed. Pass -NoShortcut.
 # -AllowPreRenameServers continues when a server exe still has the old folder string.
 # MSCC-Remote.exe and mscc-remote.ico are copied from publish\win-x64-remote (-RemoteSource).
+# The kit also ships utilities\vc_redist.x86.exe, utilities\vcredist_x86.exe, Black Pill Firmware\stm32-bootloader-flash.ps1 and factory\README.md.
 
 param(
     [string]$Target = "C:\mscc-av",
@@ -198,6 +199,8 @@ if ($PathCheck) {
         foreach ($root in $folder.Roots) { Show-Path ("payload:" + $folder.Dest) $root $true }
     }
     foreach ($name in $hostNames) { Show-Path ("host:" + $name) (Join-Path $hostDir $name) $true }
+    foreach ($name in @("vc_redist.x86.exe", "vcredist_x86.exe")) { Show-Path ("utility:" + $name) (Join-Path $utilitiesSrc $name) $true }
+    Show-Path "blackpill-script" (Join-Path $blackPillTools "stm32-bootloader-flash.ps1") $true
     Show-Path "kit-versions.md" $kitPath $true
     Show-Path "csproj" $csprojPath $true
     Show-Path "Avalonia.aip" $aipPath $true
@@ -308,6 +311,11 @@ foreach ($folder in $kitFolders) {
     }
 }
 
+foreach ($name in @("vc_redist.x86.exe", "vcredist_x86.exe")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $utilitiesSrc $name))) {
+        throw "Refusing: $name is missing from $utilitiesSrc. It is not in git. Copy it from the old kit (see docs\NOT-IN-GIT-COPY-LIST.md)."
+    }
+}
 $kitMap = Read-KitMap $kitPath
 if ($kitMap["gui"] -ne "1.8.0") { throw "Refusing: kit-versions gui is not 1.8.0." }
 if ($kitMap["kit"] -notmatch '^R\d{2}-\d{2}-\d$') { throw "Refusing: kit-versions kit format is not Rdd-dd-d ($($kitMap['kit']))." }
@@ -515,7 +523,6 @@ foreach ($name in $remoteFiles) { Copy-One (Join-Path $remoteSourceFull $name) $
 
 Get-ChildItem -LiteralPath $factoryRoot -Recurse -File -Force | ForEach-Object {
     $rel = $_.FullName.Substring((Normalize-Dir $factoryRoot).Length).TrimStart('\')
-    if ($rel -eq "README.md") { return }
     Copy-One $_.FullName (Join-Path "factory" $rel)
 }
 foreach ($item in $psocItems) {
@@ -527,9 +534,9 @@ foreach ($item in $psocItems) {
 foreach ($item in $keyerItems) { Copy-One (Join-Path $Repo $item.Rel) $item.Dest }
 
 function Test-ForbiddenPayloadName([string]$name) {
-    if ($name -eq "vcredist_x86.exe" -or $name -eq "vcredist_x64.exe") { return $true }
-    if ($name -eq "vc_redist.x86.exe" -or $name -eq "vc_redist.x64.exe") { return $true }
-    if ($name -like "*.ps1" -or $name -like "*.pdb" -or $name -eq "README.md") { return $true }
+    if ($name -eq "vcredist_x64.exe" -or $name -eq "vc_redist.x64.exe") { return $true }
+    if ($name -like "*.ps1" -and $name -ne "stm32-bootloader-flash.ps1") { return $true }
+    if ($name -like "*.pdb" -or $name -eq "README.md") { return $true }
     return $false
 }
 foreach ($folder in $kitFolders) {

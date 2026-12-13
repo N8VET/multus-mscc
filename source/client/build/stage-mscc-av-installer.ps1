@@ -3,6 +3,7 @@
 # Refuses C:\mscc-av, the retired C:\mscc-avalonia, and C:\mscc-net9.
 # -DryRun prints the plan and writes nothing.
 # -AllowPreRenameServers continues when a server exe still has the old folder string.
+# The stage includes utilities\vc_redist.x86.exe, utilities\vcredist_x86.exe, Black Pill Firmware\stm32-bootloader-flash.ps1 and factory\README.md.
 
 [CmdletBinding()]
 param(
@@ -70,12 +71,11 @@ function Test-ForbiddenName([string]$name) {
     if ($name -like "MSCC.Wpf.*") { return $true }
     if ($name -like "MsccRemotePhones.*") { return $true }
     if ($name -eq "EXTERNAL-KEYER-LOCAL-REMOTE.md") { return $true }
-    if ($name -like "*.ps1" -or $name -eq "README.md") { return $true }
+    if ($name -like "*.ps1" -and $name -ne "stm32-bootloader-flash.ps1") { return $true }
+    if ($name -eq "README.md") { return $true }
     if ($name -eq "Import-FromMsccNet9.ps1") { return $true }
     if ($name -eq "Add-MsccFirewall.ps1") { return $true }
-    if ($name -eq "vcredist_x86.exe") { return $true }
     if ($name -eq "vcredist_x64.exe") { return $true }
-    if ($name -eq "vc_redist.x86.exe") { return $true }
     if ($name -eq "vc_redist.x64.exe") { return $true }
     if ($name -like "Uninstall.*") { return $true }
     return $false
@@ -315,10 +315,12 @@ $script:bytes = [int64]0
 function Add-Planned([string]$src, [string]$rel) {
     $rel = ($rel -replace "/", "\").TrimStart("\")
     $parts = $rel -split "\\"
-    foreach ($part in $parts) {
-        if (Test-ForbiddenName $part) {
-            $script:skipped.Add($rel)
-            return
+    if ($rel -ne "factory\README.md") {
+        foreach ($part in $parts) {
+            if (Test-ForbiddenName $part) {
+                $script:skipped.Add($rel)
+                return
+            }
         }
     }
     if (Test-RootOnlyForbidden $rel) {
@@ -337,10 +339,6 @@ function Add-Tree([string]$srcRoot, [string]$destRel) {
     $rootFull = Normalize-Dir $srcRoot
     Get-ChildItem -LiteralPath $rootFull -Recurse -File -Force | ForEach-Object {
         $rel = $_.FullName.Substring($rootFull.Length).TrimStart("\")
-        if ($destRel -eq "factory" -and $_.Name -eq "README.md" -and $rel -eq "README.md") {
-            $script:skipped.Add("factory\README.md")
-            return
-        }
         if ([string]::IsNullOrWhiteSpace($destRel)) {
             Add-Planned $_.FullName $rel
         } else {
@@ -373,14 +371,11 @@ foreach ($item in $keyerItems) {
 }
 
 foreach ($rel in @($script:plan.Keys)) {
-    if ($rel -like "*.ps1") {
+    if ($rel -like "*.ps1" -and $rel -ne "Black Pill Firmware\stm32-bootloader-flash.ps1") {
         throw "Audit failed: plan contains a PowerShell script ($rel)."
     }
-    if ($rel -eq "factory\README.md") {
-        throw "Audit failed: plan contains factory\README.md."
-    }
     $leaf = [System.IO.Path]::GetFileName($rel)
-    if (Test-ForbiddenName $leaf) {
+    if ($rel -ne "factory\README.md" -and (Test-ForbiddenName $leaf)) {
         throw "Audit failed: plan contains forbidden name $rel."
     }
     if (Test-RootOnlyForbidden $rel) {
@@ -432,7 +427,7 @@ if ($DryRun) {
     }
     Get-ChildItem -LiteralPath $outFull -Recurse -Force | ForEach-Object {
         $rel = $_.FullName.Substring($outFull.Length).TrimStart("\")
-        if (Test-ForbiddenName $_.Name) {
+        if ($rel -ne "factory\README.md" -and (Test-ForbiddenName $_.Name)) {
             throw "Audit failed: forbidden name $($_.FullName)."
         }
         if (-not $_.PSIsContainer -and (Test-RootOnlyForbidden $rel)) {
