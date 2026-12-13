@@ -7,7 +7,7 @@ Verified on **Ubuntu 26.04.1**, kernel `7.0.0-31-generic` (`stew-HP-Notebook`).
 Pi source in this repo is **`source/servers-rpi/`** (Stew edits it here).  
 Ubuntu working copy is **`source/servers-linux/`**. Scripts: [`source/servers-linux/build/`](source/servers-linux/build/).
 
-**Share kit:** [`releases/ubuntu-amd64/`](releases/ubuntu-amd64/) — the files in that folder today are `mscc_1.0.102_amd64.deb` and `mscc-avalonia_1.7.08_amd64.deb` (renamed mscc-av from the next kit). Operators who just want to run MSCC: use [`releases/ubuntu-amd64/INSTALL.md`](releases/ubuntu-amd64/INSTALL.md); this page is the build-from-source path. Changes: [`releases/ubuntu-amd64/CHANGELOG.md`](releases/ubuntu-amd64/CHANGELOG.md).  
+**Share kit:** [`releases/ubuntu-amd64/`](releases/ubuntu-amd64/) — the files in that folder today are `mscc_1.0.117_amd64.deb` and `mscc-avalonia_1.8.0-3_amd64.deb` (renamed mscc-av from the next kit). Operators who just want to run MSCC: use [`releases/ubuntu-amd64/INSTALL.md`](releases/ubuntu-amd64/INSTALL.md); this page is the build-from-source path. Changes: [`releases/ubuntu-amd64/CHANGELOG.md`](releases/ubuntu-amd64/CHANGELOG.md).  
 Ubuntu kits: [`releases/ubuntu-amd64/`](releases/ubuntu-amd64/) (stable) and [`testing/amd64/`](testing/amd64/) (test).
 
 Do **not** `apt install` an `*_arm64.deb` on this PC. Do **not** install `pulseaudio` (PipeWire is already the audio server). Do **not** copy `$HOME/mscc` binaries into `source/servers-rpi/mscc-binaries/` (that folder is AArch64 for the Pi `.deb`). The Ubuntu `mscc` servers kit replaces the old `mscc-init-gui` package.
@@ -124,7 +124,7 @@ EOF
 ## 4. Install MSCC-AV (amd64 `.deb`)
 
 ```bash
-sudo apt install -y ./releases/ubuntu-amd64/mscc-avalonia_1.7.08_amd64.deb
+sudo apt install -y ./releases/ubuntu-amd64/mscc-avalonia_1.8.0-3_amd64.deb
 ```
 
 Menu **MSCC UI**, or `mscc-ui`. Default host **127.0.0.1** port **8888**.

@@ -15,7 +15,8 @@ Click a guide to open it.
 
 | Guide | Read this if |
 | --- | --- |
-| [Windows install guide](../../releases/windows-legacy-wpf/INSTALL.md) | you are installing or updating MSCC on Windows |
+| [Windows install guide (MSCC-AV)](../../releases/windows-mscc-av/README.md) | you are installing or updating MSCC on Windows |
+| [Windows install guide (legacy WPF kit)](../../releases/windows-legacy-wpf/INSTALL.md) | you are installing or updating MSCC on Windows |
 | [Raspberry Pi install guide](../../releases/pi-arm64/INSTALL.md) | you are installing or updating MSCC on a Raspberry Pi |
 
 Download the installers from the [Releases page](https://github.com/w4mmp-ron/mscc-station/releases).

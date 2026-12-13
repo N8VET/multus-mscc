@@ -14,7 +14,7 @@ Log out and back in.
 
 ## 2. Packages (this folder)
 
-Prefer these two lines. `install-mscc.sh` is stale: it only installs the servers `.deb`, and it still talks about a separate `mscc-portaudio` package. That package is now inside `mscc`.
+Run `./install-mscc.sh` from this folder (as your normal user), or use these two lines:
 
 ```bash
 cd /path/to/this/folder

@@ -16,6 +16,8 @@ git clone https://github.com/N8VET/multus-mscc.git
 
 Older root notes are parked in [`archive/docs/`](archive/docs/).
 
+Licensed under Apache 2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
 ## Folder map
 
 | Path | What it is |
@@ -26,7 +28,7 @@ Older root notes are parked in [`archive/docs/`](archive/docs/).
 | [`source/servers-rpi/`](source/servers-rpi/) | Pi servers. ms-sdr **3.227**. |
 | [`source/firmware/`](source/firmware/) | `radio-psoc`, `keyer`, `programmers`, `black-pill`, `utilities`. |
 | [`factory/`](factory/) | Factory calibration tables. |
-| [`swr-meter/`](swr-meter/) | HF `HF/HF_SWR_R4_2`, LF `LF/LF_SWR_R4_1`. |
+| [`swr-meter/`](swr-meter/) | HF `HF/HF_SWR_R4_3`, LF `LF/LF_SWR_R4_3`. |
 | [`releases/`](releases/) | One current kit per flavor. See [`releases/README.md`](releases/README.md). |
 | [`testing/`](testing/) | Scratch kits: `windows`, `amd64`, `arm64`. Only `testing/README.md` is in git. |
 | [`tools/scripts/`](tools/scripts/) | Test and utility scripts. |

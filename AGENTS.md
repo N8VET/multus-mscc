@@ -14,7 +14,7 @@ Ron owns the live WPF client, in `mscc-station` and `C:\mscc-net9`. A snapshot s
 
 ## Layout
 
-`source/client/`, `source/servers-windows/` (`output/` is git-ignored), `source/servers-linux/`, `source/servers-rpi/`, `source/firmware/` (`radio-psoc`, `keyer`, `programmers`, `black-pill`, `utilities`), `factory/`, `swr-meter/` (`HF/HF_SWR_R4_2`, `LF/LF_SWR_R4_1`), `releases/` (one current kit per flavor), `testing/` (`windows`, `amd64`, `arm64`), `tools/scripts/`, `archive/`, `docs/`, `.mscc-coord/`.
+`source/client/`, `source/servers-windows/` (`output/` is git-ignored), `source/servers-linux/`, `source/servers-rpi/`, `source/firmware/` (`radio-psoc`, `keyer`, `programmers`, `black-pill`, `utilities`), `factory/`, `swr-meter/` (`HF/HF_SWR_R4_3`, `LF/LF_SWR_R4_3`), `releases/` (one current kit per flavor), `testing/` (`windows`, `amd64`, `arm64`), `tools/scripts/`, `archive/`, `docs/`, `.mscc-coord/`.
 
 The operator map is `README.md`. The long map is `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md`.
 

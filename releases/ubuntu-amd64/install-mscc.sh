@@ -1,102 +1,80 @@
 #!/bin/bash
-# STALE for kit R12-02-0. This script only installs the servers .deb and still
-# talks about a separate mscc-portaudio package, which is now inside mscc.
-# INSTALL.md is the install path for this kit. Prefer the two apt install lines there.
+# Install the Ubuntu kit from this folder: the servers package (mscc_*_amd64.deb)
+# and the MSCC-AV client package (mscc-avalonia_*_amd64.deb; the package name
+# becomes mscc-av in a later kit). INSTALL.md describes the same two apt lines.
 #
-# Install an mscc_*_amd64.deb on Ubuntu Desktop without the scary apt notice:
-#   Notice: Download is performed unsandboxed as root as file '.../mscc_....deb'
-#           couldn't be accessed by user '_apt'
+# apt's _apt user cannot read files under a typical $HOME, so this script copies
+# the .deb files to a world-readable temp folder first. That avoids the notice
+#   "Download is performed unsandboxed as root as file ... couldn't be accessed by user '_apt'".
 #
-# Cause: apt's _apt user cannot read files under a typical $HOME (mode 700/750).
-# Fix:   copy the .deb to a world-readable temp path, then apt install from there.
-#
-# Usage (from the directory with the .deb, as your normal user):
+# Usage (from this folder, as your normal user, not root):
 #   chmod +x install-mscc.sh
-#   ./install-mscc.sh
-#   ./install-mscc.sh ./mscc_1.0.42_amd64.deb
-#   ./install-mscc.sh --reinstall
-#   ./install-mscc.sh --reinstall ./mscc_1.0.42_amd64.deb
+#   ./install-mscc.sh                 # install both packages
+#   ./install-mscc.sh --reinstall     # same versions again: run the post-install step again
+#   ./install-mscc.sh --servers-only  # skip the client package
 #
 set -euo pipefail
 
 REINSTALL=0
-DEB_ARG=""
-
-usage() {
-  echo "Usage: $0 [--reinstall] [path/to/mscc_VERSION_amd64.deb]" >&2
-  exit 1
-}
-
+SERVERS_ONLY=0
 for a in "$@"; do
   case "$a" in
-    -h|--help) usage ;;
     --reinstall|-r) REINSTALL=1 ;;
-    -*)
-      echo "ERROR: unknown option: $a" >&2
-      usage
-      ;;
-    *)
-      if [[ -n "$DEB_ARG" ]]; then
-        echo "ERROR: extra argument: $a" >&2
-        usage
-      fi
-      DEB_ARG="$a"
-      ;;
+    --servers-only) SERVERS_ONLY=1 ;;
+    -h|--help) echo "Usage: $0 [--reinstall] [--servers-only]" >&2; exit 0 ;;
+    *) echo "ERROR: unknown argument: $a" >&2; exit 1 ;;
   esac
 done
 
-pick_deb() {
-  if [[ -n "${1:-}" ]]; then
-    echo "$1"
-    return
-  fi
-  local f
-  f="$(ls -1 mscc_*_amd64.deb 2>/dev/null | sort -V | tail -1 || true)"
-  if [[ -z "$f" ]]; then
-    echo "ERROR: no mscc_*_amd64.deb found in $(pwd)" >&2
-    echo "Usage: $0 [--reinstall] [path/to/mscc_VERSION_amd64.deb]" >&2
-    exit 1
-  fi
-  echo "$f"
+if [[ "$(id -u)" -eq 0 ]]; then
+  echo "ERROR: run as your normal user (not root). The script uses sudo." >&2
+  exit 1
+fi
+
+newest() {
+  ls -1 $1 2>/dev/null | sort -V | tail -1 || true
 }
 
-DEB="$(pick_deb "$DEB_ARG")"
-if [[ ! -f "$DEB" ]]; then
-  echo "ERROR: not a file: $DEB" >&2
+SERVERS_DEB="$(newest 'mscc_*_amd64.deb')"
+CLIENT_DEB="$(newest 'mscc-avalonia_*_amd64.deb')"
+if [[ -z "$SERVERS_DEB" ]]; then
+  echo "ERROR: no mscc_*_amd64.deb in $(pwd). Run this script from the kit folder." >&2
+  exit 1
+fi
+if [[ "$SERVERS_ONLY" -eq 0 && -z "$CLIENT_DEB" ]]; then
+  echo "ERROR: no mscc-avalonia_*_amd64.deb in $(pwd). Use --servers-only to skip the client." >&2
   exit 1
 fi
 
-# Resolve absolute path
-DEB="$(cd "$(dirname "$DEB")" && pwd)/$(basename "$DEB")"
-
-if [[ "$(id -u)" -eq 0 ]]; then
-  echo "ERROR: run as your normal user (not root). The script will use sudo." >&2
-  exit 1
-fi
-
-STAGING="/tmp/mscc-apt-install-$$.deb"
-cleanup() { rm -f "$STAGING"; }
+STAGING="$(mktemp -d /tmp/mscc-apt-install-XXXXXX)"
+cleanup() { rm -rf "$STAGING"; }
 trap cleanup EXIT
+chmod 755 "$STAGING"
 
-echo "mscc installer"
-echo "  package:   $DEB"
-echo "  staging:   $STAGING  (world-readable so apt does not warn)"
+FILES=("$STAGING/$(basename "$SERVERS_DEB")")
+cp -f "$SERVERS_DEB" "${FILES[0]}"
+if [[ "$SERVERS_ONLY" -eq 0 ]]; then
+  FILES+=("$STAGING/$(basename "$CLIENT_DEB")")
+  cp -f "$CLIENT_DEB" "${FILES[1]}"
+fi
+chmod 644 "${FILES[@]}"
+
+echo "mscc kit installer"
+echo "  servers: $SERVERS_DEB"
+if [[ "$SERVERS_ONLY" -eq 0 ]]; then echo "  client:  $CLIENT_DEB"; fi
 echo "  reinstall: $REINSTALL"
-cp -f "$DEB" "$STAGING"
-chmod 644 "$STAGING"
-
 echo
+
 sudo apt update
 if [[ "$REINSTALL" -eq 1 ]]; then
-  # Same version already installed → force postinst to run again
-  sudo apt install --reinstall -y "$STAGING"
+  sudo apt install --reinstall -y "${FILES[@]}"
 else
-  sudo apt install -y "$STAGING"
+  sudo apt install -y "${FILES[@]}"
 fi
+
 echo
 echo "Install finished. Next steps (in order):"
-echo "  1. Log out/in (or reboot) — enables groups + virtual digi audio service"
-echo "  2. pactl list short sinks | grep Virtual   # if empty: mscc-virtual-audio"
-echo "  3. mscc-init     # digi speaker=VirtualA  digi mic=VirtualB.monitor"
-echo "  4. mscc start"
-echo "Audio: install mscc-portaudio_*_amd64.deb first (Pulse+ALSA at /usr/local)"
+echo "  1. Log out and back in (or reboot): this enables the groups and the virtual digi audio service."
+echo "  2. Run MSCC Init: digi speaker = VirtualA, digi mic = VirtualB.monitor."
+echo "  3. mscc start"
+echo "  4. Start MSCC-AV and Connect to 127.0.0.1 port 8888."

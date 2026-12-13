@@ -43,7 +43,7 @@ A Windows MSCC-AV brief ends with publish, then deploy, then Stew compiles `Aval
 | Current kit folder | `releases/ubuntu-amd64/` |
 | On stew-HP | A `.deb` order ends with `pkexec apt install` and a version check. |
 
-`kit-versions.md` currently records Ubuntu servers as `mscc 1.0.102` and `mscc-av 1.7.08`.
+`kit-versions.md` records Ubuntu servers as `mscc 1.0.117` and `mscc-avalonia 1.8.0-3` (renamed mscc-av from the next kit).
 
 ## Pi servers
 
@@ -57,7 +57,7 @@ A Windows MSCC-AV brief ends with publish, then deploy, then Stew compiles `Aval
 | Current kit folder | `releases/pi-arm64/` |
 | Notes | `source/servers-rpi/CLAUDE.md` starts with the current layout. The rest of that file, and `CLAUDE-history.md`, are historical notes. |
 
-`kit-versions.md` says Pi servers are none shipped yet. Stew owns this tree. PSoC and Keil builds stay on Shack.
+`kit-versions.md` records Pi servers as `mscc 1.0.116` and `mscc-avalonia 1.8.0-3`. Stew owns this tree. PSoC and Keil builds stay on Shack.
 
 ## Firmware and flash tools
 
@@ -81,8 +81,8 @@ HF and LF are different programs.
 
 | Meter | Source | Stable image (tracked) |
 |---|---|---|
-| HF | `swr-meter/HF/HF_SWR_R4_2/` | `releases/swr-meter-hf/HF_SWR_R4_2.ino.bin` |
-| LF | `swr-meter/LF/LF_SWR_R4_1/` | `releases/swr-meter-lf/LF_SWR_R4_1.ino.bin` |
+| HF | `swr-meter/HF/HF_SWR_R4_3/` | `releases/swr-meter-hf/HF_SWR_R4_3.ino.bin` |
+| LF | `swr-meter/LF/LF_SWR_R4_3/` | `releases/swr-meter-lf/LF_SWR_R4_3.ino.bin` |
 
 The desktop helper is `swr-meter/desktop-app/`. Arduino and esp32 `build/` folders are git-ignored. The old HF R4.1 snapshot is `archive/swr-meter-HF_SWR_R4_1/`.
 

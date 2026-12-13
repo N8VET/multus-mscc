@@ -2,7 +2,7 @@
 
 This folder is the Windows server tree: ms-sdr, recv, trans, mscc-init, remote audio, and the Windows `init-files`. It is not the GUI.
 
-The WPF client is in `archive/wpf/windows-work-tree/mscc-mscc/mscc-new/`. Avalonia is `source/client/`.
+The WPF client is in `archive/wpf/windows-work-tree/mscc-mscc/mscc-new/`. MSCC-AV is `source/client/`.
 
 Build with Visual Studio, Configuration **MFC**, Platform **Win32**. Output is `output/` next to these projects. That folder is git-ignored. Do not commit the rebuilt programs.
 

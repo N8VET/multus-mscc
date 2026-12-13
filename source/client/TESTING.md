@@ -46,7 +46,7 @@ Use this if you have Windows servers running (`C:\mscc-av` or your usual Launch 
 From a **Developer PowerShell** or normal PowerShell:
 
 ```powershell
-cd "C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration"
+cd "C:\Users\n8vet\OneDrive\Documents\github\multus-mscc\source\client"
 dotnet run --project src\MSCC.Avalonia\MSCC.Avalonia.csproj -c Release
 ```
 
@@ -111,7 +111,7 @@ Copy that whole folder to the Pi, e.g.:
 - Or from Windows (Pi IP example `192.168.1.50`, user `ron`):
 
 ```powershell
-scp -r "C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration\publish\linux-arm64" ron@192.168.1.50:~/mscc-av
+scp -r "C:\Users\n8vet\OneDrive\Documents\github\multus-mscc\source\client\publish\linux-arm64" ron@192.168.1.50:~/mscc-av
 ```
 
 ### B3. Run on the Pi desktop
@@ -174,7 +174,7 @@ Paste into chat: **Status line**, last ~20 **Activity log** lines, and whether *
 From the repo:
 
 ```powershell
-cd "C:\Users\n8vet\OneDrive\Documents\MSCC-Grok-Build\Avalonia Migration"
+cd "C:\Users\n8vet\OneDrive\Documents\github\multus-mscc\source\client"
 
 # Quick run on Windows
 dotnet run --project src\MSCC.Avalonia\MSCC.Avalonia.csproj -c Release

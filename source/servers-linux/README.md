@@ -36,4 +36,4 @@ From the repo root. Do not run these on Shack.
 
 The servers package version comes from `packaging/mscc/packaging/DEBIAN/control`. Do not bump it for a layout change.
 
-Test kits stay in `testing/amd64/`. Copy a kit to `releases/ubuntu-amd64/` only when it is stable. The kit in that folder today is `mscc_1.0.102_amd64.deb` and `mscc-avalonia_1.7.08_amd64.deb`.
+Test kits stay in `testing/amd64/`. Copy a kit to `releases/ubuntu-amd64/` only when it is stable. The kit in that folder today is `mscc_1.0.117_amd64.deb` and `mscc-avalonia_1.8.0-3_amd64.deb`.

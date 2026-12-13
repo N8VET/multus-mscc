@@ -84,7 +84,7 @@ Things to know:
 
 ---
 
-# Avalonia-Migration — Linux MSCC UI (Stew's notes)
+# MSCC-AV on Linux (Stew's notes)
 
 **Linux GUI** (MSCC-AV `mscc-ui` for Raspberry Pi **and** Ubuntu).  
 Does **not** own servers — Pi backends **`../servers-rpi/`**, Ubuntu backends **`../servers-linux/`**.  

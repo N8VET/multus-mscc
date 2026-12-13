@@ -18,40 +18,40 @@ The published meter docs still describe the old setup (client IP boxes, HF R4.2 
 
 Files that are still wrong (verified in the tree):
 
-- [ ] `swr-meter/README.md` — still says HF source is `HF/HF_SWR_R4_2/` (Ron's R4.2) and LF source is `LF/LF_SWR_R4_1/` (Stew's R4.1).
-- [ ] `swr-meter/HF/README.md` — still says open `HF_SWR_R4_2/` and points at `releases/swr-meter-hf/HF_SWR_R4_2.ino.bin`.
-- [ ] `swr-meter/LF/README.md` — still says open `LF_SWR_R4_1/` and points at `releases/swr-meter-lf/LF_SWR_R4_1.ino.bin`.
-- [ ] `releases/swr-meter-lf/README.md` — still names `LF_SWR_R4_1.ino.bin` (the file in that folder is `LF_SWR_R4_3.ino.bin`; `releases/swr-meter-hf/README.md` is already R4.3).
-- [ ] `swr-meter/docs/SWR-METER-MSCC-SUMMARY.txt` — still describes a local GUI talking to the meter and does not mention the broadcast address or the Arduino pin.
-- [ ] Repo-root `CLAUDE.md` layout table — still says `HF/HF_SWR_R4_2` and `LF/LF_SWR_R4_1`.
-- [ ] `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` SWR meters table (lines 84-85) — still lists HF R4.2 and LF R4.1. The versions line at the top is a separate kit/server list.
+- [x] `swr-meter/README.md` — still says HF source is `HF/HF_SWR_R4_2/` (Ron's R4.2) and LF source is `LF/LF_SWR_R4_1/` (Stew's R4.1).
+- [x] `swr-meter/HF/README.md` — still says open `HF_SWR_R4_2/` and points at `releases/swr-meter-hf/HF_SWR_R4_2.ino.bin`.
+- [x] `swr-meter/LF/README.md` — still says open `LF_SWR_R4_1/` and points at `releases/swr-meter-lf/LF_SWR_R4_1.ino.bin`.
+- [x] `releases/swr-meter-lf/README.md` — still names `LF_SWR_R4_1.ino.bin` (the file in that folder is `LF_SWR_R4_3.ino.bin`; `releases/swr-meter-hf/README.md` is already R4.3).
+- [x] `swr-meter/docs/SWR-METER-MSCC-SUMMARY.txt` — still describes a local GUI talking to the meter and does not mention the broadcast address or the Arduino pin.
+- [x] Repo-root `CLAUDE.md` layout table — still says `HF/HF_SWR_R4_2` and `LF/LF_SWR_R4_1`.
+- [x] `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` SWR meters table (lines 84-85) — still lists HF R4.2 and LF R4.1. The versions line at the top is a separate kit/server list.
 
 ### Software versions addendum
 
-- [ ] `docs/manuals/MSCC-Software-Versions-Addendum.md` (and the PDF if that is rebuilt from it) is still titled **Release R12-01-1**, dated 2026-12-01, and points at Ron's `w4mmp-ron/mscc-station` releases. It lists Windows ms-sdr **3.219**, Ubuntu ms-sdr **3.215** (not 3.216), WPF 12.1.1, and no MSCC-AV kit. Update it to the current kit (R12-03-0 once that release is cut) and to the current numbers in `source/client/kit-versions.md`.
+- [x] `docs/manuals/MSCC-Software-Versions-Addendum.md` (and the PDF if that is rebuilt from it) is still titled **Release R12-01-1**, dated 2026-12-01, and points at Ron's `w4mmp-ron/mscc-station` releases. It lists Windows ms-sdr **3.219**, Ubuntu ms-sdr **3.215** (not 3.216), WPF 12.1.1, and no MSCC-AV kit. Update it to the current kit (R12-03-0 once that release is cut) and to the current numbers in `source/client/kit-versions.md`.
 
 ### Empty LF R4.1 folder
 
-- [ ] Delete the empty untracked folder `swr-meter/LF/LF_SWR_R4_1/` on disk. It exists (dated 2026-12-03 12:37 on Shack) and contains 0 files. It is not in git. Do not delete `swr-meter/LF/LF_SWR_R4_3/`.
+- [x] Delete the empty untracked folder `swr-meter/LF/LF_SWR_R4_1/` on disk. It exists (dated 2026-12-03 12:37 on Shack) and contains 0 files. It is not in git. Do not delete `swr-meter/LF/LF_SWR_R4_3/`.
 
 ### servers-linux init `mscc.ini` comment
 
-- [ ] `source/servers-linux/init-files/mscc.ini` line 11 still says:
+- [x] `source/servers-linux/init-files/mscc.ini` line 11 still says:
 
       `# SWR_METER_TO_GUI=0;         # default off: log-only (avoids flooding WPF before opcodes ready)`
 
       The default is now on (`SWR_METER_TO_GUI` defaults to 1). Fix that comment. Line 12 still reads as if `SWR_METER_TO_GUI=1` is an optional switch "when client handles them"; update that too.
 
-- [ ] The packaging copy `source/servers-linux/packaging/mscc/packaging/usr/share/mscc/init-files/mscc.ini` is only 7 lines and has no SWR block. Confirm the package actually ships the `init-files/` copy, and fix or drop the stub in the same docs pass.
+- [x] The packaging copy `source/servers-linux/packaging/mscc/packaging/usr/share/mscc/init-files/mscc.ini` is only 7 lines and has no SWR block. Confirm the package actually ships the `init-files/` copy, and fix or drop the stub in the same docs pass.
 
 ### Ubuntu install script
 
-- [ ] `releases/ubuntu-amd64/install-mscc.sh` is already marked "STALE for kit R12-02-0". It only installs the servers `.deb`. Rewrite or retire it when the docs pass happens. Do not just change the kit number in the STALE line.
+- [x] `releases/ubuntu-amd64/install-mscc.sh` is already marked "STALE for kit R12-02-0". It only installs the servers `.deb`. Rewrite or retire it when the docs pass happens. Do not just change the kit number in the STALE line.
 
 ### Other stale release-folder docs (found while checking)
 
-- [ ] `releases/windows-mscc-av/README.md` still says the current file is `mscc-avalonia-1.8.0-install.exe`. After R12-03-0 it should name `mscc-avalonia-R12-03-0-install.exe` (renamed mscc-av from the next kit).
-- [ ] `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` Ubuntu section still says `kit-versions.md` records Ubuntu servers as `mscc 1.0.102` and `mscc-av 1.7.08`. The Pi section still says "Pi servers are none shipped yet." Both are wrong today (`mscc` 1.0.117 / 1.0.116 and `mscc-avalonia` 1.8.0-3).
+- [x] `releases/windows-mscc-av/README.md` still says the current file is `mscc-avalonia-1.8.0-install.exe`. After R12-03-0 it should name `mscc-avalonia-R12-03-0-install.exe` (renamed mscc-av from the next kit).
+- [x] `.mscc-coord/MSCC-WHERE-THINGS-LIVE.md` Ubuntu section still says `kit-versions.md` records Ubuntu servers as `mscc 1.0.102` and `mscc-av 1.7.08`. The Pi section still says "Pi servers are none shipped yet." Both are wrong today (`mscc` 1.0.117 / 1.0.116 and `mscc-avalonia` 1.8.0-3).
 
 ### Remote mic hostname retry
 
@@ -63,9 +63,9 @@ Files that are still wrong (verified in the tree):
 
 Review and untrack (leave on disk if still useful) only the leftovers:
 
-- [ ] `source/servers-windows/ms-sdr-MKII/source/stew.zip`
-- [ ] `source/servers-windows/SDRcore-recv/libs - Copy/pthreadVC2.dll`
-- [ ] `source/servers-windows/SDRcore-trans/libs - Copy/pthreadVC2.dll`
+- [x] `source/servers-windows/ms-sdr-MKII/source/stew.zip`
+- [x] `source/servers-windows/SDRcore-recv/libs - Copy/pthreadVC2.dll`
+- [x] `source/servers-windows/SDRcore-trans/libs - Copy/pthreadVC2.dll`
 - [ ] Windows DLLs sitting in Linux/Pi trees: `source/servers-linux/mscc-init/libs/pthreadVC2.dll`, `source/servers-linux/trans/libs/portaudio_x86.dll`, `source/servers-linux/trans/libs/pthreadVC2.dll`, `source/servers-rpi/mscc-init-linux/libs/pthreadVC2.dll`
 - [ ] `archive/wpf/windows-work-tree/mscc-mscc/mscc-initialize/original/mscc-init/libs/pthreadVC2.dll`
 

@@ -4,7 +4,7 @@ This folder is a snapshot of an old WPF installer. The file on disk here is `msc
 
 Kits this repo ships are under [`../`](../README.md) (`releases/`) and on <https://github.com/N8VET/multus-mscc>.
 
-Pi: [`../pi-arm64/INSTALL.md`](../pi-arm64/INSTALL.md). Ubuntu: [`../ubuntu-amd64/INSTALL.md`](../ubuntu-amd64/INSTALL.md). Windows Avalonia: [`../windows-avalonia/`](../windows-avalonia/).
+Pi: [`../pi-arm64/INSTALL.md`](../pi-arm64/INSTALL.md). Ubuntu: [`../ubuntu-amd64/INSTALL.md`](../ubuntu-amd64/INSTALL.md). Windows MSCC-AV: [`../windows-mscc-av/`](../windows-mscc-av/).
 
 ## The file in this folder
 

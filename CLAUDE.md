@@ -30,7 +30,7 @@ Ron owns the live WPF client, in `mscc-station` and `C:\mscc-net9`. A snapshot s
 | `source/servers-rpi/` | Pi servers |
 | `source/firmware/` | `radio-psoc`, `keyer`, `programmers`, `black-pill`, `utilities` |
 | `factory/` | Factory calibration tables |
-| `swr-meter/` | `HF/HF_SWR_R4_2` and `LF/LF_SWR_R4_1` |
+| `swr-meter/` | `HF/HF_SWR_R4_3` and `LF/LF_SWR_R4_3` |
 | `releases/` | One current kit per flavor |
 | `testing/` | `windows`, `amd64`, `arm64` |
 | `tools/scripts/` | Test and utility scripts |
