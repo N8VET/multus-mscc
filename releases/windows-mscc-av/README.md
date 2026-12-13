@@ -2,7 +2,7 @@
 
 Stew's current MSCC-AV Windows installer goes here. Only the current kit stays in this folder. The installer is not committed.
 
-Current file: `mscc-av-<kit>-install.exe` (the kit number is decided at release; the kit list is `source/client/kit-versions.md`). Earlier kits in this folder are named `mscc-avalonia-R12-0x-0-install.exe`.
+Current file: `mscc-av-R12-13-0-install.exe` (kit R12-13-0, MSCC-AV 1.8.0). Earlier kits in this folder (`mscc-avalonia-R12-02-0-install.exe` and `mscc-avalonia-R12-03-0-install.exe` and any `mscc-av-*` test installers) move to `releases/_old/`.
 
 Older kits are moved to `releases/_old/`, not deleted.
 

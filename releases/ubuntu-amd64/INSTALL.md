@@ -18,13 +18,13 @@ Run `./install-mscc.sh` from this folder (as your normal user), or use these two
 
 ```bash
 cd /path/to/this/folder
-sudo apt install -y ./mscc_1.0.117_amd64.deb
-sudo apt install -y ./mscc-avalonia_1.8.0-3_amd64.deb
+sudo apt install -y ./mscc_1.0.118_amd64.deb
+sudo apt install -y ./mscc-av_1.8.0-5_amd64.deb
 ```
 
-`mscc_1.0.117_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
+`mscc_1.0.118_amd64.deb` is the servers, PortAudio, MSCC Init, MSCC Volume, the firmware files, and the flash tools. It replaces the old `mscc-portaudio`, `mscc-firmware`, and `mscc-init-gui` packages.
 
-`mscc-avalonia_1.8.0-3_amd64.deb` is the client (renamed mscc-av from the next kit). The program version stays 1.8.0.
+`mscc-av_1.8.0-5_amd64.deb` is the client (mscc-av replaces mscc-avalonia on install). The program version stays 1.8.0.
 
 If the old client is still installed:
 

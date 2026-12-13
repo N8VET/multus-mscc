@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install the Ubuntu kit from this folder: the servers package (mscc_*_amd64.deb)
-# and the MSCC-AV client package (mscc-avalonia_*_amd64.deb; the package name
-# becomes mscc-av in a later kit). INSTALL.md describes the same two apt lines.
+# and the MSCC-AV client package (mscc-av_*_amd64.deb; mscc-av replaces
+# mscc-avalonia on install). INSTALL.md describes the same two apt lines.
 #
 # apt's _apt user cannot read files under a typical $HOME, so this script copies
 # the .deb files to a world-readable temp folder first. That avoids the notice
@@ -36,13 +36,16 @@ newest() {
 }
 
 SERVERS_DEB="$(newest 'mscc_*_amd64.deb')"
-CLIENT_DEB="$(newest 'mscc-avalonia_*_amd64.deb')"
+CLIENT_DEB="$(newest 'mscc-av_*_amd64.deb')"
+if [[ -z "$CLIENT_DEB" ]]; then
+  CLIENT_DEB="$(newest 'mscc-avalonia_*_amd64.deb')"
+fi
 if [[ -z "$SERVERS_DEB" ]]; then
   echo "ERROR: no mscc_*_amd64.deb in $(pwd). Run this script from the kit folder." >&2
   exit 1
 fi
 if [[ "$SERVERS_ONLY" -eq 0 && -z "$CLIENT_DEB" ]]; then
-  echo "ERROR: no mscc-avalonia_*_amd64.deb in $(pwd). Use --servers-only to skip the client." >&2
+  echo "ERROR: no mscc-av_*_amd64.deb in $(pwd). Use --servers-only to skip the client." >&2
   exit 1
 fi
 

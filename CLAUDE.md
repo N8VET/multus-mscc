@@ -48,7 +48,7 @@ Do not bump a version unless the order says so. Today, read from the tree:
 - Ubuntu ms-sdr **217** in `source/servers-linux/ms-sdr/source/version.h`
 - Pi ms-sdr **227** in `source/servers-rpi/ms-sdr-linux/source/version.h`
 - MSCC-AV app **1.8.0**
-- Kit **R12-02-0**
+- Kit **R12-13-0**
 
 The kit number is separate from the app version. Both are in `source/client/kit-versions.md`. That file is the source of the kit README version table (GUI, Windows servers, Pi servers, Ubuntu servers, PSoC firmware, keyer firmware) and of the GitHub Release notes table.
 

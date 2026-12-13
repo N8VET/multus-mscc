@@ -4,11 +4,17 @@ Currently shipped in this folder:
 
 | Package | Version |
 |---------|---------|
-| `mscc` (servers, PortAudio, MSCC Init, Volume, firmware, flash tools) | 1.0.117 |
-| `mscc-avalonia` (client) | 1.8.0-3 |
+| `mscc` (servers, PortAudio, MSCC Init, Volume, firmware, flash tools) | 1.0.118 |
+| `mscc-av` (client) | 1.8.0-5 |
 
 The program version of the client is still 1.8.0. Older package files named in the history below are not in this folder.
 
+## R12-13-0 -- mscc 1.0.118 / mscc-av 1.8.0-5 -- 2026-12-13
+
+### Changed
+- Servers package mscc 1.0.118 (recv 3.161, trans 3.168, ms-sdr 3.217). The radio's I/Q stream stays open across audio switches.
+- Client package renamed `mscc-av` (it replaces `mscc-avalonia` on install). cmd-138 installed `mscc-av` 1.8.0-3 in place of `mscc-avalonia`. cmd-139 shipped `mscc-av` 1.8.0-4 with the filter and Remote audio fixes. cmd-142 shipped package revision 1.8.0-5 and states no change to the client source.
+- The program version is still 1.8.0.
 ## R12-02-0 update -- mscc 1.0.117 / mscc-avalonia 1.8.0-3 -- 2026-12-03
 
 ### Changed

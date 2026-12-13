@@ -1,6 +1,6 @@
 # MSCC Software Versions Addendum
 
-**Kit R12-02-0** · 2026-12-13
+**Kit R12-13-0** · 2026-12-13
 
 The Operator's Guides describe how MSCC works; this addendum lists the version numbers that
 go with the current release. It is updated with every release, so the guides don't change
@@ -11,9 +11,9 @@ when only version numbers do. Downloads and what changed in each release:
 
 | Computer | File |
 |---|---|
-| Windows | `mscc-av-R12-02-0-install.exe` → `C:\mscc-av` |
-| Raspberry Pi (64-bit, Pi 4 / Pi 5) | `mscc_1.0.116_arm64.deb` and `mscc-avalonia_1.8.0-3_arm64.deb` |
-| Ubuntu | `mscc_1.0.117_amd64.deb` and `mscc-avalonia_1.8.0-3_amd64.deb` |
+| Windows | `mscc-av-R12-13-0-install.exe` → `C:\mscc-av` |
+| Raspberry Pi (64-bit, Pi 4 / Pi 5) | `mscc_1.0.117_arm64.deb` and `mscc-av_1.8.0-5_arm64.deb` |
+| Ubuntu | `mscc_1.0.118_amd64.deb` and `mscc-av_1.8.0-5_amd64.deb` |
 
 ## MSCC programs
 
@@ -21,8 +21,10 @@ when only version numbers do. Downloads and what changed in each release:
 |---|---|---|---|
 | MSCC client | MSCC-AV 1.8.0 | MSCC-AV 1.8.0 | MSCC-AV 1.8.0 |
 | ms-sdr (server) | 3.221 | 3.227 | 3.217 |
-| recv (receive server) | 3.161 | 3.160 | 3.158 |
-| trans (transmit server) | 3.168 | 3.167 | 3.164 |
+| recv (receive server) | 3.161 | 3.161 | 3.161 |
+| trans (transmit server) | 3.168 | 3.168 | 3.168 |
+
+Recv 3.161 and trans 3.168 keep the radio's I/Q stream open when the audio is switched, on Windows, the Pi and Ubuntu.
 
 Windows servers 3.221 / 3.161 / 3.168: they now have the Pi features below (FM, session release, SWR over CAT, CW carrier, mic buffer); not yet tested on the air. MSCC-AV 1.8.0 has no SWR meter settings box (the server reads the meter; see `swr-meter/README.md`).
 

@@ -2,7 +2,7 @@
 
 One source tree for Windows, Ubuntu, and the Pi. It has its own `src/MSCC.Core`.
 The app version stays 1.8.0 (`<Version>` in `src/MSCC.Avalonia/MSCC.Avalonia.csproj`).
-The kit number is in `kit-versions.md` (R12-02-0). Build scripts are in `build/`.
+The kit number is in `kit-versions.md` (R12-13-0). Build scripts are in `build/`.
 See `build/README.md`.
 
 Scratch publish output is `publish/` and is not committed. A finished test kit

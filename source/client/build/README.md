@@ -19,7 +19,7 @@ Official kits are copied to `releases/` only when a build is stable. The working
 
 The Windows kit also ships the two Visual C++ x86 runtime installers (`utilities\vc_redist.x86.exe` and `utilities\vcredist_x86.exe`, git-ignored, kept on Shack only), the Black Pill bootloader script `stm32-bootloader-flash.ps1` and `factory\README.md`. The x64 runtime installers and all other scripts stay out.
 
-The version table comes from `source/client/kit-versions.md`. The app version stays 1.8.0. The kit number starts at R12-02-0.
+The version table comes from `source/client/kit-versions.md`. The app version stays 1.8.0. The current kit is R12-13-0.
 
 `-PathCheck` on deploy or stage prints every resolved path and writes nothing.
 

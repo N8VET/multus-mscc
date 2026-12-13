@@ -35,7 +35,7 @@ Licensed under Apache 2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 | [`archive/`](archive/) | Parked trees, including the WPF snapshot. Not the live build. |
 | [`docs/`](docs/) | Guides, and [`docs/NOT-IN-GIT-COPY-LIST.md`](docs/NOT-IN-GIT-COPY-LIST.md) for a copy to another PC. |
 
-Kit **R12-02-0** and the rows that go on a kit README or a GitHub Release come from [`source/client/kit-versions.md`](source/client/kit-versions.md).
+Kit **R12-13-0** and the rows that go on a kit README or a GitHub Release come from [`source/client/kit-versions.md`](source/client/kit-versions.md).
 
 ## How a kit moves
 

@@ -4,7 +4,7 @@ Map of Stew's repo `https://github.com/N8VET/multus-mscc.git`. Owner: Stew (N8VE
 
 Working rules: repo-root `CLAUDE.md` and `AGENTS.md` (if they differ, `CLAUDE.md` wins). Operator folder map: repo-root `README.md`. Old root docs are in `archive/docs/`. This page was rewritten by `.mscc-coord/reorg-06-docs.md`.
 
-Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.221**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, MSCC-AV app **1.8.0**, kit **R12-02-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
+Versions today, from the tree and from `source/client/kit-versions.md`: Windows ms-sdr **3.221**, Ubuntu ms-sdr **3.217**, Pi ms-sdr **3.227**, MSCC-AV app **1.8.0**, kit **R12-13-0**. Do not bump those unless an order says so. `kit-versions.md` is the source of the kit README version table and of the GitHub Release notes table.
 
 ## MSCC-AV
 
@@ -12,7 +12,7 @@ Versions today, from the tree and from `source/client/kit-versions.md`: Windows 
 |---|---|
 | Source | `source/client/` |
 | App version | `1.8.0` in `src/MSCC.Avalonia/MSCC.Avalonia.csproj` and in `kit-versions.md` |
-| Kit number | `R12-02-0` in `source/client/kit-versions.md` |
+| Kit number | `R12-13-0` in `source/client/kit-versions.md` |
 | Windows publish | `source/client/build/publish-win-x64.ps1` writes `source/client/publish/` (git-ignored) |
 | Deploy script | `source/client/build/deploy-to-working-folder.ps1` |
 | Installer project | `source/client/Avalonia.aip`, staged by `source/client/build/stage-mscc-av-installer.ps1` into `source/client/installer-stage/` (git-ignored) |
@@ -43,7 +43,7 @@ A Windows MSCC-AV brief ends with publish, then deploy, then Stew compiles `Aval
 | Current kit folder | `releases/ubuntu-amd64/` |
 | On stew-HP | A `.deb` order ends with `pkexec apt install` and a version check. |
 
-`kit-versions.md` records Ubuntu servers as `mscc 1.0.117` and `mscc-avalonia 1.8.0-3` (renamed mscc-av from the next kit).
+`kit-versions.md` records Ubuntu servers as `mscc 1.0.118` and `mscc-av 1.8.0-5`.
 
 ## Pi servers
 
@@ -57,7 +57,7 @@ A Windows MSCC-AV brief ends with publish, then deploy, then Stew compiles `Aval
 | Current kit folder | `releases/pi-arm64/` |
 | Notes | `source/servers-rpi/CLAUDE.md` starts with the current layout. The rest of that file, and `CLAUDE-history.md`, are historical notes. |
 
-`kit-versions.md` records Pi servers as `mscc 1.0.116` and `mscc-avalonia 1.8.0-3`. Stew owns this tree. PSoC and Keil builds stay on Shack.
+`kit-versions.md` records Pi servers as `mscc 1.0.117` and `mscc-av 1.8.0-5`. Stew owns this tree. PSoC and Keil builds stay on Shack.
 
 ## Firmware and flash tools
 
