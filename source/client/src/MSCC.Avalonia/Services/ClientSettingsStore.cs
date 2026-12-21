@@ -28,7 +28,7 @@ public sealed class ClientSettings
     public bool AutoStart { get; set; }
 
     // Radio model
-    public bool IsGeminusRadioModel { get; set; }
+    public RadioPersonality RadioPersonality { get; set; } = RadioPersonality.Hf;
 
     // VFO
     public long LastFrequencyHz { get; set; } = 7_000_000;
@@ -200,6 +200,7 @@ public sealed class ClientSettings
     // GEN
     public int GenIndexProficio { get; set; } = 7; // USER
     public int GenIndexGeminus { get; set; }
+    public int GenIndexMaximus { get; set; } = 7;
 }
 
 /// <summary>WPF cmd-075 port: one band's BASELINE + waterfall HIGH/LOW/GAIN/ZERO as saved.</summary>
@@ -352,7 +353,12 @@ public static class ClientSettingsStore
             sb.AppendLine($"AUTO_START_SERVERS={(s.AutoStart ? "1" : "0")}");
             sb.AppendLine();
             sb.AppendLine("# Radio model");
-            sb.AppendLine($"RADIO_MODEL={(s.IsGeminusRadioModel ? "Geminus" : "Proficio")}");
+            sb.AppendLine($"RADIO_MODEL={s.RadioPersonality switch
+            {
+                RadioPersonality.AllBand => "Maximus",
+                RadioPersonality.Lf => "Geminus",
+                _ => "Proficio"
+            }}");
             sb.AppendLine();
             sb.AppendLine("# VFO");
             sb.AppendLine($"LAST_FREQ_HZ={s.LastFrequencyHz.ToString(CultureInfo.InvariantCulture)}");
@@ -499,6 +505,7 @@ public static class ClientSettingsStore
             sb.AppendLine("# GEN");
             sb.AppendLine($"GEN_INDEX_PROFICIO={s.GenIndexProficio}");
             sb.AppendLine($"GEN_INDEX_GEMINUS={s.GenIndexGeminus}");
+            sb.AppendLine($"GEN_INDEX_MAXIMUS={s.GenIndexMaximus}");
             File.WriteAllText(path, sb.ToString());
         }
         catch
@@ -606,7 +613,12 @@ public static class ClientSettingsStore
                 s.AutoStart = IsTruthy(val);
                 break;
             case "RADIO_MODEL":
-                s.IsGeminusRadioModel = val.Equals("Geminus", StringComparison.OrdinalIgnoreCase);
+                if (val.Equals("Maximus", StringComparison.OrdinalIgnoreCase))
+                    s.RadioPersonality = RadioPersonality.AllBand;
+                else if (val.Equals("Geminus", StringComparison.OrdinalIgnoreCase))
+                    s.RadioPersonality = RadioPersonality.Lf;
+                else
+                    s.RadioPersonality = RadioPersonality.Hf;
                 break;
             case "LAST_FREQ_HZ":
                 if (long.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out long hz))
@@ -1055,6 +1067,10 @@ public static class ClientSettingsStore
             case "GEN_INDEX_GEMINUS":
                 if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int gg))
                     s.GenIndexGeminus = gg;
+                break;
+            case "GEN_INDEX_MAXIMUS":
+                if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int gm))
+                    s.GenIndexMaximus = gm;
                 break;
         }
     }

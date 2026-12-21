@@ -39,7 +39,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly string[] CwFilterLabels = { "1.8k", "400", "200" };
     private static readonly int[] CwFilterHzValues = { 1800, 400, 200 };
     private static readonly int[] CwWeightValues = { 25, 50, 75 };
-    private static readonly int[] CwPitchValues = { 400, 600, 800, 1000 };
+    private static readonly int[] CwPitchValues = { 400, 600, 700, 800 };
 
     private UdpRadioService? _radio;
     private bool _disposed;
@@ -121,6 +121,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private bool _onGenBand;
     private int _genIndexProficio = 7; // USER
     private int _genIndexGeminus;
+    private int _genIndexMaximus = 7; // USER
     private bool _suppressSettingsSave;
     private bool _suppressLastUsedSave;
     private bool _loadingAppearance;
@@ -157,6 +158,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>Geminus GEN: LF frequency-cal carriers.</summary>
     private static readonly (string Label, long Freq)[] GenOptionsGeminus =
     {
+        ("198", 198_000L),
+        ("660", 660_000L),
+        ("880", 880_000L),
+    };
+
+    /// <summary>Maximus GEN: all Proficio HF presets, then all Geminus LF carriers.</summary>
+    private static readonly (string Label, long Freq)[] GenOptionsMaximus =
+    {
+        ("WWV1", 5_000_000L),
+        ("WWV2", 10_000_000L),
+        ("WWV3", 15_000_000L),
+        ("WWV4", 20_000_000L),
+        ("CHU1", 3_330_000L),
+        ("CHU2", 7_850_000L),
+        ("RWM", 9_996_000L),
+        ("USER", 10_000_000L),
         ("198", 198_000L),
         ("660", 660_000L),
         ("880", 880_000L),
@@ -982,6 +999,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             "PSoC Firmware / Black Pill Firmware folders of the Windows install).\n\n" +
             "Minimum firmware:\n" +
             "  Black Pill 3.14\n" +
+            "  Maximus 9.32\n" +
             "  Proficio Legacy 1.236,  MKII PTT 3.243,  MKII ATU 4.244\n" +
             "  Geminus MKII 2.153,  Geminus Legacy 5.153\n" +
             "  Ultimus Legacy 6.236,  MKII ATU 7.244,  MKII PTT 8.243\n\n" +
@@ -1126,7 +1144,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<string> CwWeightOptions { get; } = new()
         { "25", "50", "75" };
     public ObservableCollection<string> CwPitchOptions { get; } = new()
-        { "400Hz", "600Hz", "800Hz", "1000Hz" };
+        { "400Hz", "600Hz", "700Hz", "800Hz" };
 
     // ----- Favorites (disk: mscc-favorites.ini) -----
     public ObservableCollection<FavoriteEntry> Favorites { get; } = new();
@@ -1242,14 +1260,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool TxIqBandSelectEnabled => !TxIqTxOn;
 
     // ----- Radio model + GEN -----
-    [ObservableProperty] private bool _isGeminusRadioModel;
+    [ObservableProperty] private RadioPersonality _radioModel = RadioPersonality.Hf;
     [ObservableProperty] private string _genButtonText = "USER";
 
-    public bool HfBandsEnabled => !IsGeminusRadioModel;
-    public bool LfBandsEnabled => IsGeminusRadioModel;
-    public string GenButtonTip => IsGeminusRadioModel
-        ? "GEN (Geminus LF): 198 / 660 / 880 kHz cal carriers. Press again to rotate."
-        : "GEN (Proficio): WWV / CHU / RWM / USER. Press again to rotate.";
+    public bool HfBandsEnabled => RadioModel is RadioPersonality.Hf or RadioPersonality.AllBand;
+    public bool LfBandsEnabled => RadioModel is RadioPersonality.Lf or RadioPersonality.AllBand;
+    public string GenButtonTip => RadioModel switch
+    {
+        RadioPersonality.Lf => "GEN (Geminus LF): 198 / 660 / 880 kHz cal carriers. Press again to rotate.",
+        RadioPersonality.AllBand => "GEN (Maximus): WWV / CHU / RWM / USER / 198 / 660 / 880 kHz. Press again to rotate.",
+        _ => "GEN (Proficio): WWV / CHU / RWM / USER. Press again to rotate."
+    };
 
     public string SettingsFilePath => ClientSettingsStore.StorePath;
 
@@ -1317,6 +1338,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         6 => "Ultimus Legacy",
         7 => "Ultimus MKII ATU",
         8 => "Ultimus MKII PTT",
+        9 => "Maximus",
         _ => ""
     };
 
@@ -1347,6 +1369,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         5 => "geminus-legacy",
         6 => "ultimus-legacy",
         7 or 8 => "ultimus-mkii",
+        9 => "maximus",
         _ => ""
     };
 
@@ -1358,7 +1381,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             await MsccDialog.AlertAsync("Connect the radio first.").ConfigureAwait(true);
             return;
         }
-        if (!TryParseFirmwareMajor(FirmwareText ?? "", out int major) || major < 1 || major > 8)
+        if (!TryParseFirmwareMajor(FirmwareText ?? "", out int major) || major < 1 || major > 9)
         {
             await MsccDialog.AlertAsync("Firmware major unknown. Connect so the host can see the radio.").ConfigureAwait(true);
             return;
@@ -1378,16 +1401,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Band personality from FW major. 2/5 Geminus (LF); 1/3/4/6/7/8 Proficio-family (HF).
-    /// Unknown major: false (keep last-used INI).
+    /// Band personality from FW major. 2/5 Geminus (LF); 1/3/4/6/7/8 Proficio-family (HF);
+    /// 9 Maximus (all-band). Unknown major: false (keep last-used INI).
     /// </summary>
-    internal static bool TryFirmwareMajorToGeminus(int major, out bool geminus)
+    internal static bool TryFirmwareMajorToPersonality(int major, out RadioPersonality personality)
     {
         switch (major)
         {
             case 2:
             case 5:
-                geminus = true;
+                personality = RadioPersonality.Lf;
                 return true;
             case 1:
             case 3:
@@ -1395,10 +1418,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             case 6:
             case 7:
             case 8:
-                geminus = false;
+                personality = RadioPersonality.Hf;
+                return true;
+            case 9:
+                personality = RadioPersonality.AllBand;
                 return true;
             default:
-                geminus = false;
+                personality = RadioPersonality.Hf;
                 return false;
         }
     }
@@ -8305,7 +8331,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     // ----- Radio model + GEN -----
 
-    partial void OnIsGeminusRadioModelChanged(bool value)
+    partial void OnRadioModelChanged(RadioPersonality value)
     {
         OnPropertyChanged(nameof(HfBandsEnabled));
         OnPropertyChanged(nameof(LfBandsEnabled));
@@ -8313,21 +8339,36 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// Map 0xB2 major to Geminus/Proficio band gating. Unknown / "--" leaves INI last-used.
+    /// LF bank for Geminus, and for Maximus when the active VFO is below 1.8 MHz.
+    /// Idle 0 stays on the HF bank.
+    /// </summary>
+    private static bool ActiveSwBankIsLf(RadioPersonality model, long activeHz) =>
+        model == RadioPersonality.Lf
+        || (model == RadioPersonality.AllBand && activeHz > 0 && activeHz < StartupTune.PersonalitySplitHz);
+
+    private static string PersonalityName(RadioPersonality model) => model switch
+    {
+        RadioPersonality.AllBand => "Maximus",
+        RadioPersonality.Lf => "Geminus",
+        _ => "Proficio"
+    };
+
+    /// <summary>
+    /// Map 0xB2 major to Maximus/Geminus/Proficio band gating. Unknown / "--" leaves INI last-used.
     /// </summary>
     private void ApplyRadioModelFromFirmware(string firmwareVersion)
     {
         if (!TryParseFirmwareMajor(firmwareVersion, out int major))
             return;
-        if (!TryFirmwareMajorToGeminus(major, out bool geminus))
+        if (!TryFirmwareMajorToPersonality(major, out RadioPersonality personality))
         {
             AppendLog($"Radio model: FW {firmwareVersion} major {major} unknown — keep last-used gating");
             return;
         }
 
-        ApplyRadioModelSelection(geminus, fromFirmware: true);
+        ApplyRadioModelSelection(personality, fromFirmware: true);
         _fwRadioModelApplied = true;
-        _ = RetuneIfIllegalForRadioPersonalityAsync(geminus);
+        _ = RetuneIfIllegalForRadioPersonalityAsync(personality);
         _ = SendStartupTuneOnceAsync();
     }
 
@@ -8335,10 +8376,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// Set model, S/W bank, GEN list, band gray. Persist RADIO_MODEL.
     /// Manual toggle stays until the next 0xB2 (FW wins on each report).
     /// </summary>
-    private void ApplyRadioModelSelection(bool nowGeminus, bool fromFirmware)
+    private void ApplyRadioModelSelection(RadioPersonality nowModel, bool fromFirmware)
     {
-        if (IsGeminusRadioModel != nowGeminus)
-            IsGeminusRadioModel = nowGeminus;
+        if (RadioModel != nowModel)
+            RadioModel = nowModel;
         else
         {
             OnPropertyChanged(nameof(HfBandsEnabled));
@@ -8346,13 +8387,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(GenButtonTip));
         }
 
-        SpectrumDisplaySettings.Instance.SwitchRadioModel(nowGeminus);
+        long activeHz = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
+        bool useLf = ActiveSwBankIsLf(nowModel, activeHz);
+        SpectrumDisplaySettings.Instance.SwitchRadioModel(useLf);
         SyncGenButtonForRadioModel();
         ScheduleSaveClientSettings();
         string how = fromFirmware ? "from FW" : "manual";
-        AppendLog(nowGeminus
-            ? $"Radio model: Geminus ({how}) — LF waterfall bank; HF grayed; 2200/630 on"
-            : $"Radio model: Proficio ({how}) — HF waterfall bank; LF grayed; GEN=WWV/CHU/RWM/USER");
+        string detail = nowModel switch
+        {
+            RadioPersonality.AllBand =>
+                $"HF and LF bands; S/W bank {(useLf ? "LF" : "HF")}; GEN=WWV/CHU/RWM/USER/198/660/880",
+            RadioPersonality.Lf =>
+                "LF waterfall bank; HF grayed; 2200/630 on",
+            _ =>
+                "HF waterfall bank; LF grayed; GEN=WWV/CHU/RWM/USER"
+        };
+        AppendLog($"Radio model: {PersonalityName(nowModel)} ({how}) — {detail}");
     }
 
     /// <summary>
@@ -8360,22 +8410,24 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// Idle freq 0 is legal (cmd-027) — no retune until a real VFO report.
     /// Display only. The wire send is <see cref="SendStartupTuneOnceAsync"/>, once per connect.
     /// </summary>
-    private async Task RetuneIfIllegalForRadioPersonalityAsync(bool geminus)
+    private async Task RetuneIfIllegalForRadioPersonalityAsync(RadioPersonality personality)
     {
         long freq = UseVfoA ? _frequencyHz : _vfoBFrequencyHz;
-        if (!StartupTune.IsIllegal(geminus, freq))
+        if (!StartupTune.IsIllegal(personality, freq))
             return;
 
         long target = StartupTune.LegalFrequency(
-            geminus,
+            personality,
             freq,
             BandLastUsedStore.LastLfFreq,
             BandLastUsedStore.LastHfFreq,
             BandLastUsedStore.DefaultLastLfFreq,
             BandLastUsedStore.DefaultLastHfFreq);
-        string mode = geminus ? BandLastUsedStore.LastLfMode : BandLastUsedStore.LastHfMode;
+        string mode = personality == RadioPersonality.Lf
+            ? BandLastUsedStore.LastLfMode
+            : BandLastUsedStore.LastHfMode;
         AppendLog(
-            $"Connect safety: {freq} Hz illegal for {(geminus ? "Geminus" : "Proficio")} → {target}");
+            $"Connect safety: {freq} Hz illegal for {PersonalityName(personality)} → {target}");
         await ApplyFrequencyAsync(target, "fw-personality").ConfigureAwait(true);
         if (string.IsNullOrWhiteSpace(mode))
             return;
@@ -8403,7 +8455,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (active <= 0)
             return;
 
-        await RetuneIfIllegalForRadioPersonalityAsync(IsGeminusRadioModel).ConfigureAwait(true);
+        await RetuneIfIllegalForRadioPersonalityAsync(RadioModel).ConfigureAwait(true);
         if (_startupTuneSent || _radio == null)
             return;
 
@@ -8413,7 +8465,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             Connected: true,
             ModelKnown: true,
             AlreadySent: false,
-            Geminus: IsGeminusRadioModel,
+            Personality: RadioModel,
             ActiveFreqHz: active,
             CurrentMode: currentMode,
             LastLfFreq: BandLastUsedStore.LastLfFreq,
@@ -8485,7 +8537,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
 
         long legal = StartupTune.LegalFrequency(
-            IsGeminusRadioModel,
+            RadioModel,
             reportedHz,
             BandLastUsedStore.LastLfFreq,
             BandLastUsedStore.LastHfFreq,
@@ -8495,7 +8547,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             StartupTuneSent: true,
             ModelKnown: true,
             IllegalEpisodeSent: _startupIllegalEpisodeSent);
-        var step = StartupTune.OnReportedFrequency(flags, IsGeminusRadioModel, reportedHz, legal);
+        var step = StartupTune.OnReportedFrequency(flags, RadioModel, reportedHz, legal);
         if (!step.SendBand || string.IsNullOrEmpty(step.BandKey))
         {
             _startupIllegalEpisodeSent = step.Next.IllegalEpisodeSent;
@@ -8520,22 +8572,53 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private Task SelectGen() => ApplyGenAsync(rotate: _onGenBand);
 
+    private void SelectGenLists(out (string Label, long Freq)[] opts, out int idx)
+    {
+        switch (RadioModel)
+        {
+            case RadioPersonality.Lf:
+                opts = GenOptionsGeminus;
+                idx = _genIndexGeminus;
+                break;
+            case RadioPersonality.AllBand:
+                opts = GenOptionsMaximus;
+                idx = _genIndexMaximus;
+                break;
+            default:
+                opts = GenOptionsProficio;
+                idx = _genIndexProficio;
+                break;
+        }
+    }
+
+    private void StoreGenIndex(int idx)
+    {
+        switch (RadioModel)
+        {
+            case RadioPersonality.Lf:
+                _genIndexGeminus = idx;
+                break;
+            case RadioPersonality.AllBand:
+                _genIndexMaximus = idx;
+                break;
+            default:
+                _genIndexProficio = idx;
+                break;
+        }
+    }
+
     /// <summary>
     /// GEN band: first press uses current slot; while on GEN, each press rotates presets.
     /// </summary>
     private async Task ApplyGenAsync(bool rotate)
     {
-        var opts = IsGeminusRadioModel ? GenOptionsGeminus : GenOptionsProficio;
-        int idx = IsGeminusRadioModel ? _genIndexGeminus : _genIndexProficio;
+        SelectGenLists(out var opts, out int idx);
         idx = Math.Clamp(idx, 0, opts.Length - 1);
 
         if (rotate)
             idx = (idx + 1) % opts.Length;
 
-        if (IsGeminusRadioModel)
-            _genIndexGeminus = idx;
-        else
-            _genIndexProficio = idx;
+        StoreGenIndex(idx);
 
         var opt = opts[idx];
         GenButtonText = opt.Label;
@@ -8556,7 +8639,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         await ApplyFrequencyAsync(opt.Freq, $"gen {opt.Label}").ConfigureAwait(true);
         await SetModeAsync(DefaultModeForFrequency(opt.Freq)).ConfigureAwait(true);
         BandText = "gen";
-        string model = IsGeminusRadioModel ? "Geminus" : "Proficio";
+        string model = PersonalityName(RadioModel);
         AppendLog(rotate
             ? $"GEN ({model}) rotated → {opt.Label} @ {opt.Freq}"
             : $"GEN ({model}) → {opt.Label} @ {opt.Freq}");
@@ -8565,13 +8648,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void SyncGenButtonForRadioModel()
     {
-        var opts = IsGeminusRadioModel ? GenOptionsGeminus : GenOptionsProficio;
-        int idx = IsGeminusRadioModel ? _genIndexGeminus : _genIndexProficio;
+        SelectGenLists(out var opts, out int idx);
         idx = Math.Clamp(idx, 0, opts.Length - 1);
-        if (IsGeminusRadioModel)
-            _genIndexGeminus = idx;
-        else
-            _genIndexProficio = idx;
+        StoreGenIndex(idx);
         GenButtonText = opts[idx].Label;
     }
 
@@ -8714,9 +8793,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             LocalPortText = string.IsNullOrWhiteSpace(s.LocalPortText) ? LocalPortText : s.LocalPortText;
             LaunchServers = s.LaunchServers;
             AutoStart = s.AutoStart;
-            IsGeminusRadioModel = s.IsGeminusRadioModel;
+            RadioModel = s.RadioPersonality;
             _genIndexProficio = Math.Clamp(s.GenIndexProficio, 0, GenOptionsProficio.Length - 1);
             _genIndexGeminus = Math.Clamp(s.GenIndexGeminus, 0, GenOptionsGeminus.Length - 1);
+            _genIndexMaximus = Math.Clamp(s.GenIndexMaximus, 0, GenOptionsMaximus.Length - 1);
             SyncGenButtonForRadioModel();
 
             // Idle until Connect: do not paint last freq/mode/band (WPF cmd-024).
@@ -8855,10 +8935,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             BandText = BandNameForFrequency(activeHz);
 
             // Dual HF/LF S/W banks + global zoom / dB CAL
+            bool useLf = ActiveSwBankIsLf(RadioModel, activeHz);
             SpectrumDisplaySettings.Instance.LoadBanks(
                 s.HfBank,
                 s.LfBank,
-                s.IsGeminusRadioModel,
+                useLf,
                 s.DbCalRelative,
                 s.SpectrumZoom);
             SpectrumZoom = SpectrumDisplaySettings.Instance.ZoomFactor;
@@ -8904,8 +8985,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             FavoriteBandFilter = NormalizeFavoriteBand(BandText, activeHz);
             AppendLog(
-                $"Loaded settings (model={(IsGeminusRadioModel ? "Geminus" : "Proficio")}, " +
-                $"VFO={(UseVfoA ? "A" : "B")}, S/W bank={(IsGeminusRadioModel ? "LF" : "HF")})");
+                $"Loaded settings (model={PersonalityName(RadioModel)}, " +
+                $"VFO={(UseVfoA ? "A" : "B")}, S/W bank={(useLf ? "LF" : "HF")})");
         }
         finally
         {
@@ -8945,7 +9026,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             LocalPortText = LocalPortText ?? "8889",
             LaunchServers = LaunchServers,
             AutoStart = AutoStart,
-            IsGeminusRadioModel = IsGeminusRadioModel,
+            RadioPersonality = RadioModel,
             LastFrequencyHz = _frequencyHz,
             LastMode = (_freqCalHoldingCw && _freqCalSavedVfoA)
                 ? _freqCalModeSaved
@@ -9065,6 +9146,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             Skin = SelectedSkinName,
             GenIndexProficio = _genIndexProficio,
             GenIndexGeminus = _genIndexGeminus,
+            GenIndexMaximus = _genIndexMaximus,
         };
         if (s.LastVfoBFrequencyHz != _lastSavedVfoBHz ||
             !string.Equals(s.LastVfoBMode ?? "", _lastSavedVfoBMode, StringComparison.Ordinal))
@@ -9453,7 +9535,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 // also send a mid-session band correction.
                 bool startupAlreadySent = _startupTuneSent;
                 if (_fwRadioModelApplied)
-                    _ = RetuneIfIllegalForRadioPersonalityAsync(IsGeminusRadioModel);
+                    _ = RetuneIfIllegalForRadioPersonalityAsync(RadioModel);
                 // Armed at connect when the VFO was still 0. One send; a later report does not repeat it.
                 _ = SendStartupTuneOnceAsync();
                 if (startupAlreadySent)
@@ -9994,6 +10076,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         FrequencyText = FormatFrequency(hz);
         FrequencyMhzEdit = FormatMhz(hz);
         FrequencyDisplayMhz = FormatMhz(hz);
+        if (RadioModel == RadioPersonality.AllBand && hz > 0)
+        {
+            bool wantLf = hz < StartupTune.PersonalitySplitHz;
+            if (SpectrumDisplaySettings.Instance.RadioModelIsGeminus != wantLf)
+                SpectrumDisplaySettings.Instance.SwitchRadioModel(wantLf);
+        }
     }
 
     private void UpdatePacketStats()

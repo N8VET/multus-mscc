@@ -13,7 +13,7 @@ static int g_cal_reload_iq;
 
 static int known_park_major(int major)
 {
-    return major >= 1 && major <= 8;
+    return major >= 1 && major <= 9;
 }
 
 const char *Factory_line_from_major(int major)
@@ -27,6 +27,7 @@ const char *Factory_line_from_major(int major)
         case 6: return "ultimus-legacy";
         case 7:
         case 8: return "ultimus-mkii";
+        case 9: return "maximus";
         default: return "proficio-mkii";
     }
 }

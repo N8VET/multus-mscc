@@ -334,7 +334,7 @@ public partial class SpectrumDisplayControl : UserControl
         float norm = Math.Clamp((markerDb - minDb) / range, 0f, 1f);
         int y = Math.Clamp((int)((1 - norm) * plotBottom), 2, plotBottom - 2);
 
-        long offsetHz = displayFreqHz + cwOffsetHz - update.CenterFrequencyHz;
+        long offsetHz = displayFreqHz - update.CenterFrequencyHz; // screen shows true frequency (no CW pitch)
         double screenFrac = 0.5 + (double)offsetHz / visSpan;
         if (screenFrac < 0.0 || screenFrac > 1.0)
             return;   // peak outside the zoomed view
@@ -396,8 +396,7 @@ public partial class SpectrumDisplayControl : UserControl
         double zoom = Math.Clamp(SpectrumDisplaySettings.Instance.ZoomFactor, 1.0, 4.0);
         int visibleSpan = Math.Max(1, (int)Math.Round(fullSpan / zoom));
         long freq = _lastUpdate.CenterFrequencyHz
-            + (long)((fraction - 0.5) * visibleSpan)
-            - _lastUpdate.CwPitchHz;
+            + (long)((fraction - 0.5) * visibleSpan);
         if (freq < 0) freq = 0;
 
         FrequencyClicked?.Invoke(this, freq);
@@ -411,7 +410,7 @@ public partial class SpectrumDisplayControl : UserControl
         double fraction = Math.Clamp(x / Bounds.Width, 0.0, 1.0);
         int fullSpan = _lastUpdate.SpanHz > 0 ? _lastUpdate.SpanHz : SpectrumUpdate.DefaultPanadapterSpanHz;
         double zoom = Math.Clamp(settings.ZoomFactor, 1.0, 4.0);
-        double dataFrac = 0.5 * (1.0 - 1.0 / zoom) + fraction / zoom;
+        double dataFrac = 0.5 * (1.0 - 1.0 / zoom) + fraction / zoom + (double)_lastUpdate.CwPitchHz / fullSpan;
         int peakBin = FindLocalPeakBin(data, dataFrac);
         double peakDataFrac = (double)peakBin / data.Length;
         _peakMarkerFreqHz = Math.Max(0, _lastUpdate.CenterFrequencyHz

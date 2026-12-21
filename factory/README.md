@@ -19,6 +19,7 @@ factory/
 | geminus-legacy | 5 | IQ same as Geminus MKII (LF 1 / 4). PPM +22.50 provisional |
 | ultimus-legacy | 6 | PPM +27.66. LF = 0 |
 | ultimus-mkii | 7, 8 | ATU/PTT share tables. PPM ~0. LF = 0 |
+| maximus | 9 | All-band (HF + LF). PPM ~0. HF from proficio-mkii, LF from geminus-mkii |
 
 QRP `POWER_LEVEL` is **measured − 3** (clamp ≥ 0). No PIN-mod tables.
 

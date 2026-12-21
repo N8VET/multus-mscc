@@ -2,6 +2,13 @@ using System.Globalization;
 
 namespace MSCC.Avalonia.Services;
 
+public enum RadioPersonality
+{
+    Hf = 0,
+    Lf = 1,
+    AllBand = 2
+}
+
 /// <summary>
 /// Once-per-connect startup tune. Pure: no UI, no files, no OS-specific types.
 /// The view-model sends 0xB6, 0xB7, and 0xD0 / 0xD1 / 0xDB from the result.
@@ -14,7 +21,7 @@ public static class StartupTune
         bool Connected,
         bool ModelKnown,
         bool AlreadySent,
-        bool Geminus,
+        RadioPersonality Personality,
         long ActiveFreqHz,
         string? CurrentMode,
         long LastLfFreq,
@@ -31,29 +38,34 @@ public static class StartupTune
         bool Retuned);
 
     /// <summary>
-    /// Geminus: freq &gt;= 1.8 MHz is illegal. Proficio: freq &gt; 0 and &lt; 1.8 MHz is illegal.
-    /// Idle 0 is legal for both and must not be sent.
+    /// All-band (Maximus): both HF and LF are legal; idle 0 is legal.
+    /// LF (Geminus): freq &gt;= 1.8 MHz is illegal.
+    /// HF (Proficio): freq &gt; 0 and &lt; 1.8 MHz is illegal.
+    /// Idle 0 is legal for HF and LF and must not be sent.
     /// </summary>
-    public static bool IsIllegal(bool geminus, long freqHz)
+    public static bool IsIllegal(RadioPersonality personality, long freqHz)
     {
-        if (geminus)
+        if (personality == RadioPersonality.AllBand)
+            return false;
+        if (personality == RadioPersonality.Lf)
             return freqHz >= PersonalitySplitHz;
         return freqHz > 0 && freqHz < PersonalitySplitHz;
     }
 
     /// <summary>Illegal freq becomes LAST_LF / LAST_HF, or the ship default when that store is empty.</summary>
     public static long LegalFrequency(
-        bool geminus,
+        RadioPersonality personality,
         long freqHz,
         long lastLfFreq,
         long lastHfFreq,
         long defaultLastLfFreq,
         long defaultLastHfFreq)
     {
-        if (!IsIllegal(geminus, freqHz))
+        if (!IsIllegal(personality, freqHz))
             return freqHz;
-        long stored = geminus ? lastLfFreq : lastHfFreq;
-        long fallback = geminus ? defaultLastLfFreq : defaultLastHfFreq;
+        bool lf = personality == RadioPersonality.Lf;
+        long stored = lf ? lastLfFreq : lastHfFreq;
+        long fallback = lf ? defaultLastLfFreq : defaultLastHfFreq;
         return stored > 0 ? stored : fallback;
     }
 
@@ -67,7 +79,7 @@ public static class StartupTune
             return new Target(false, 0, "", false);
 
         long freq = LegalFrequency(
-            request.Geminus,
+            request.Personality,
             request.ActiveFreqHz,
             request.LastLfFreq,
             request.LastHfFreq,
@@ -77,7 +89,7 @@ public static class StartupTune
         string mode = (request.CurrentMode ?? "").Trim();
         if (retuned)
         {
-            string personality = (request.Geminus ? request.LastLfMode : request.LastHfMode) ?? "";
+            string personality = (request.Personality == RadioPersonality.Lf ? request.LastLfMode : request.LastHfMode) ?? "";
             personality = personality.Trim();
             if (personality.Length > 0)
                 mode = personality;
@@ -138,14 +150,14 @@ public static class StartupTune
     /// </summary>
     public static IllegalCorrection OnReportedFrequency(
         ConnectFlags flags,
-        bool geminus,
+        RadioPersonality personality,
         long reportedHz,
         long legalTargetHz)
     {
         if (!flags.StartupTuneSent)
             return new IllegalCorrection(false, null, flags);
 
-        if (!IsIllegal(geminus, reportedHz))
+        if (!IsIllegal(personality, reportedHz))
             return new IllegalCorrection(false, null, flags with { IllegalEpisodeSent = false });
 
         if (flags.IllegalEpisodeSent)

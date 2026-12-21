@@ -1967,7 +1967,7 @@
                     ToolTip.Tip="CW speed +1 WPM"/>
             <Button Content="{Binding CwPitchLabel}" Classes="mscc-bar mscc-nobar" Width="56" Margin="4,0,0,0"
                     Command="{Binding CycleCwPitchCommand}"
-                    ToolTip.Tip="Cycle CW pitch (400/600/800/1000 Hz)"/>
+                    ToolTip.Tip="Cycle CW pitch (400/600/700/800 Hz)"/>
           </StackPanel>
 
           <Button x:Name="LogButton" Content="LOG" Classes="mscc-bar" HorizontalAlignment="Stretch" Margin="0,4,0,0"
