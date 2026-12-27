@@ -42,6 +42,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly int[] CwPitchValues = { 400, 600, 700, 800 };
 
     private UdpRadioService? _radio;
+    private readonly DisplayStatusBroadcaster _displayBroadcaster = new();
+    private bool _suppressDisplayPush;
     private bool _disposed;
     private int _packetsReceived;
     private int _panPacketsReceived;
@@ -1465,16 +1467,26 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SplitDisplayOn));
         if (!value)
         {
-            CancelKeyerPlayPttRelease(releasePtt: false);
-            _keyerPlayOwnsPtt = false;
-            // UI state only after radio disposed / about to dispose
-            _suppressTransmitCommands = true;
-            PttOn = false;
-            TuneMode = false;
-            _suppressTransmitCommands = false;
-            TxSetByServer = false;
-            SplitOn = false;
+            _suppressDisplayPush = true;
+            try
+            {
+                CancelKeyerPlayPttRelease(releasePtt: false);
+                _keyerPlayOwnsPtt = false;
+                // UI state only after radio disposed / about to dispose
+                _suppressTransmitCommands = true;
+                PttOn = false;
+                TuneMode = false;
+                _suppressTransmitCommands = false;
+                TxSetByServer = false;
+                SplitOn = false;
+            }
+            finally
+            {
+                _suppressDisplayPush = false;
+            }
         }
+
+        PushDisplayStatus();
     }
 
     partial void OnTxSetByServerChanged(bool value)
@@ -1486,6 +1498,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         UpdateShowExternalSwrFace();
         if (!value)
             MaybeZeroAlcMeterOnRx();
+        PushDisplayStatus();
     }
 
     partial void OnIsBusyChanged(bool value)
@@ -1512,6 +1525,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         SyncRfPowerFromMode();
         NotifyModeFlags();
+        PushDisplayStatus();
     }
 
     private void NotifyModeFlags()
@@ -1546,7 +1560,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         NotifyBandFlags();
         // WPF cmd-075 port: BASELINE + waterfall levels follow the band
         SpectrumDisplaySettings.Instance.ApplyBand(value);
+        PushDisplayStatus();
     }
+
+    partial void OnVfoABandTextChanged(string value) => PushDisplayStatus();
+
+    partial void OnSMeterChanged(double value) => PushDisplayStatus();
+
+    partial void OnSMeterDbmChanged(int value) => PushDisplayStatus();
 
     private void NotifyBandFlags()
     {
@@ -1692,11 +1713,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _keyerPlayOwnsPtt = false;
             try { _keyerPlayPttReleaseCts?.Cancel(); } catch { /* ignore */ }
         }
-        if (_suppressTransmitCommands) return;
-        if (!CanOperate() || TxSetByServer) return;
+        if (_suppressTransmitCommands)
+        {
+            PushDisplayStatus();
+            return;
+        }
+        if (!CanOperate() || TxSetByServer)
+        {
+            PushDisplayStatus();
+            return;
+        }
 
         _ = SendPttAsync(value);
         MaybeZeroAlcMeterOnRx();
+        PushDisplayStatus();
     }
 
     partial void OnTuneModeChanged(bool value)
@@ -1714,17 +1744,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (value && TwoToneArmed && !_suppressTransmitCommands)
         {
             StartTwoToneTx();
+            PushDisplayStatus();
             return;
         }
         if (!value && _twoToneActive)
         {
             StopTwoToneTx();
+            PushDisplayStatus();
             return;
         }
         if (_suppressTransmitCommands)
         {
             if (value)
                 ModeText = "TUNE";
+            PushDisplayStatus();
             return;
         }
 
@@ -1748,6 +1781,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         MaybeZeroAlcMeterOnRx();
+        PushDisplayStatus();
     }
 
     /// <summary>
@@ -2700,10 +2734,19 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void ApplySmeterSample(int dbm)
     {
-        SMeterDbm = dbm;
-        int units = DbToSmeter(dbm);
-        SMeter = DbToSmeterNeedle(dbm); // cmd-073: smooth needle (was the whole S unit)
-        SmeterText = FormatSmeterReading(units);
+        _suppressDisplayPush = true;
+        try
+        {
+            SMeterDbm = dbm;
+            int units = DbToSmeter(dbm);
+            SMeter = DbToSmeterNeedle(dbm); // cmd-073: smooth needle (was the whole S unit)
+            SmeterText = FormatSmeterReading(units);
+        }
+        finally
+        {
+            _suppressDisplayPush = false;
+            PushDisplayStatus();
+        }
     }
 
     public Task TuneFromSpectrumAsync(long frequencyHz)
@@ -10082,6 +10125,27 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (SpectrumDisplaySettings.Instance.RadioModelIsGeminus != wantLf)
                 SpectrumDisplaySettings.Instance.SwitchRadioModel(wantLf);
         }
+
+        PushDisplayStatus();
+    }
+
+    /// <summary>
+    /// Front-panel display. TX is PTT, TUN, or server/CAT TX
+    /// (the same three flags SwrFaultPolicy.ShowFace takes as ptt, tune, and txFromServer).
+    /// </summary>
+    private void PushDisplayStatus()
+    {
+        if (_suppressDisplayPush || _disposed)
+            return;
+
+        _displayBroadcaster.Update(new DisplayStatusSnapshot(
+            _frequencyHz,
+            !string.IsNullOrWhiteSpace(VfoABandText) ? VfoABandText : BandText,
+            ModeText,
+            PttOn || TuneMode || TxSetByServer,
+            SMeter,
+            SMeterDbm,
+            IsConnected));
     }
 
     private void UpdatePacketStats()
@@ -10288,6 +10352,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             SaveLastUsedForCurrentBand();
         SaveClientSettingsNow();
         DisposeRadio();
+        try { _displayBroadcaster.Dispose(); } catch { /* display socket must not block shutdown */ }
     }
 }
 
