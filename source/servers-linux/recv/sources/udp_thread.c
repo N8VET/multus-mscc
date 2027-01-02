@@ -474,6 +474,7 @@ void *Send_smeter_thread(void *param) {
     return (NULL);
 }
 
+/* 2027-01-02: centres are the client's pitches, 400 / 600 / 700 / 800 Hz (CMD_SET_CW_PITCH). */
 void set_cw_bandwidth(int cw_size, int cw_center) {
     switch (cw_size) { //Width of the CW filter index. 0. 200Hz. 1 . 400Hz. 2. 1.8KHz
         case 0: //200Hz filter width
@@ -486,13 +487,13 @@ void set_cw_bandwidth(int cw_size, int cw_center) {
                     G_cw_low_cut = 500.0f;
                     G_cw_high_cut = 700.0f;
                     break;
-                case 2: //800Hz
+                case 2: //700Hz
+                    G_cw_low_cut = 600.0f;
+                    G_cw_high_cut = 800.0f;
+                    break;
+                case 3: //800Hz
                     G_cw_low_cut = 700.0f;
                     G_cw_high_cut = 900.0f;
-                    break;
-                case 3: //1000Hz
-                    G_cw_low_cut = 900.0f;
-                    G_cw_high_cut = 1100.0f;
                     break;
             }
             break;
@@ -506,13 +507,13 @@ void set_cw_bandwidth(int cw_size, int cw_center) {
                     G_cw_low_cut = 400.0f;
                     G_cw_high_cut = 800.0f;
                     break;
-                case 2: //800Hz
+                case 2: //700Hz
+                    G_cw_low_cut = 500.0f;
+                    G_cw_high_cut = 900.0f;
+                    break;
+                case 3: //800Hz
                     G_cw_low_cut = 600.0f;
                     G_cw_high_cut = 1000.0f;
-                    break;
-                case 3: //1000Hz
-                    G_cw_low_cut = 800.0f;
-                    G_cw_high_cut = 1200.0f;
                     break;
             }
             break;
@@ -1125,12 +1126,12 @@ void *UDP_Thread(void *my_param) {
                             G_side_tone_pitch = 600.00f;
                             break;
                         case 2:
-                            G_CW_pitch = 800.00;
-                            G_side_tone_pitch = 800.00f;
+                            G_CW_pitch = 700.00;
+                            G_side_tone_pitch = 700.00f;
                             break;
                         case 3:
-                            G_CW_pitch = 1000.00;
-                            G_side_tone_pitch = 1000.00f;
+                            G_CW_pitch = 800.00;
+                            G_side_tone_pitch = 800.00f;
                             break;
                         default:
                             invalid_cw_pitch = TRUE;
